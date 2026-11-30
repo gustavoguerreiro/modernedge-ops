@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # When true, payroll decisions are computed and logged but never written.
     payroll_dry_run: bool
 
+    # Month being reported on (YYYY-MM). Optional: when blank it is inferred
+    # from the clock punches, so a dataset for another month needs no change.
+    report_period: str | None = None
+
     @property
     def database_url(self) -> str:
         """SQLAlchemy connection string built from the Postgres settings."""
