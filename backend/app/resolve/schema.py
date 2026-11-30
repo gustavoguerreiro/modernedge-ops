@@ -123,6 +123,72 @@ customer = Table(
     Column("source_ref", Text, nullable=False),
 )
 
+# One row per employee: the HR roster, with approved personnel forms applied.
+# Department, building and shift are as of the end of the period.
+employee = Table(
+    "employee", metadata,
+    Column("employee_id", Text, primary_key=True),    # HR id, e.g. E10044
+    Column("payroll_id", Text),                       # null: payroll does not know them
+    Column("first_name", Text, nullable=False),
+    Column("last_name", Text, nullable=False),
+    Column("middle_initial", Text),
+    Column("full_name", Text, nullable=False),        # "Brian Walker"
+    Column("job_class", Text),
+    Column("union_member", Boolean, nullable=False),
+    Column("rate_group", Text, nullable=False),       # UNION or NON_UNION (wage_rate)
+    Column("employment_type", Text),                  # PERMANENT, FLOATER, TEMP
+    Column("department_code", Text),
+    Column("building_name", Text),                    # null for the float pool
+    Column("shift", Text),
+    Column("hire_date", Date),
+    Column("status", Text),                           # HR status after forms
+    Column("termination_date", Date),
+    Column("payroll_status", Text),
+    Column("primary_language", Text),
+    Column("sick_days_remaining", Integer),
+    Column("sick_days_as_of", Date),
+    Column("clinic_day_used", Boolean),
+    Column("source_ref", Text, nullable=False),
+)
+
+# How each system refers to an employee. Look up with (source, alias); source
+# is payroll (payroll id), dispatch (worker id), timeclock (badge) or
+# labor_budget ("building|name").
+employee_alias = Table(
+    "employee_alias", metadata,
+    Column("source", Text, primary_key=True),
+    Column("alias", Text, primary_key=True),
+    Column("employee_id", Text, nullable=False),
+    Column("match_method", Text, nullable=False),     # ID or NAME
+    Column("confidence", Float, nullable=False),
+    Column("source_ref", Text, nullable=False),
+)
+
+# Where each employee was assigned, over time. end_date null: still there.
+employee_assignment = Table(
+    "employee_assignment", metadata,
+    Column("employee_id", Text, nullable=False),
+    Column("department_code", Text),
+    Column("building_name", Text),
+    Column("shift", Text),
+    Column("start_date", Date),
+    Column("end_date", Date),
+    Column("source", Text, nullable=False),           # hr_roster or the form applied
+)
+
+# Every personnel form read, and what was done with it.
+personnel_action = Table(
+    "personnel_action", metadata,
+    Column("file_name", Text, primary_key=True),
+    Column("action", Text, nullable=False),
+    Column("employee_id", Text),
+    Column("employee_name", Text, nullable=False),    # as written on the form
+    Column("effective_date", Date),
+    Column("approved", Boolean, nullable=False),      # every approval signed
+    Column("applied", Boolean, nullable=False),
+    Column("outcome", Text),
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,

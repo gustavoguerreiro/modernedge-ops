@@ -12,9 +12,10 @@ Pure function of plain records, so it is tested without a database. Rules:
   * Two active codes for one building in the same system are both mapped (the
     data recorded under either belongs to that building) and flagged.
   * A department's building comes from the finance site list. A department
-    found in HR or the ledger but missing from that list is mapped by
-    elimination only when exactly one department and one building are left
-    over, and that is flagged.
+    found in HR or the ledger but missing from that list is mapped from
+    another document that states its building (a personnel form's "BLD-06
+    (Bramwell Annex), Dept 460"); failing that, by elimination, only when
+    exactly one department and one building are left over. Both are flagged.
   * A customer is matched to a client by name. The billing customer is the one
     that actually carries invoices or receivables, preferably under the
     contractor's legal entity. Other records for the same client are kept as
@@ -70,6 +71,9 @@ class PlaceSources:
     budget_buildings: list[tuple[str, str]] = field(default_factory=list)  # (name, ref)
     hr_departments: list[tuple[str, str]] = field(default_factory=list)    # (home_location, department) per employee
     ledger_departments: list[tuple[str, str]] = field(default_factory=list)  # (entity_code, department)
+    # (department, building name, document) as written in other documents,
+    # e.g. a personnel form's "Dept 460 (Bramwell Annex)"
+    document_departments: list[tuple[str, str, str]] = field(default_factory=list)
     customers: list[Customer] = field(default_factory=list)
 
 
@@ -218,8 +222,29 @@ def _departments(sources: PlaceSources, finance_building: dict, buildings: list[
                       f"Employees of one department have different home locations: {dict(counter)}",
                       f"{location} (the most common) recorded", 0.6)
 
-    # Departments missing from the finance site list: map by elimination.
-    unlisted = [r for r in rows.values() if r.get("unlisted")]
+    # What other documents say about departments: confirms a mapping, or maps
+    # a department the finance site list lacks.
+    names = [b["building_name"] for b in buildings]
+    for department, written, ref in sources.document_departments:
+        match = match_name(written, names)
+        row = rows.get(department)
+        if match is None or row is None:
+            continue
+        if row.get("unlisted") and row["building_name"] is None:
+            row.update(building_name=match.name, department_name=match.name,
+                       match_method="DOCUMENT", confidence=0.95, source_ref=ref)
+            flags.add("finance", f"department {department}",
+                      f"Department {department} is used in HR or the ledger but is missing from "
+                      f"the finance site list",
+                      f"Mapped to {match.name}, as {ref} states", 0.95)
+        elif row["building_name"] and row["building_name"] != match.name:
+            flags.add("finance", f"department {department}",
+                      f"{ref} puts department {department} at {match.name}, "
+                      f"but the finance site list says {row['building_name']}",
+                      "Finance site list used", 0.5)
+
+    # Departments still without a building: map by elimination.
+    unlisted = [r for r in rows.values() if r.get("unlisted") and r["building_name"] is None]
     mapped = {r["building_name"] for r in rows.values() if r["building_name"]}
     left_over = [b["building_name"] for b in buildings if b["building_name"] not in mapped]
     if len(unlisted) == 1 and len(left_over) == 1:

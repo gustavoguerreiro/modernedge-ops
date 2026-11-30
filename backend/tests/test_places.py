@@ -125,3 +125,17 @@ def test_billing_customer_is_the_billed_record_under_the_contracting_entity():
 def test_customer_invoicing_another_clients_building_is_flagged():
     _, flags = resolve(customers=[customer("AAA", "C-1", "Harbor Realty", sites={"Lindell Bldg"})])
     assert any("a building of Lindell Partners" in f.issue for f in flags)
+
+
+def test_department_named_in_a_document_is_mapped_from_it():
+    rows, flags = resolve(ledger_departments=[("BBB", "530"), ("BBB", "540")],
+                          document_departments=[("530", "Lindell Annex", "PAF_1.pdf")])
+    departments = {d["department_code"]: d for d in rows[core.department]}
+    assert (departments["530"]["building_name"], departments["530"]["match_method"]) == \
+        ("Lindell Annex", "DOCUMENT")
+    assert any("as PAF_1.pdf states" in f.action_taken for f in flags)
+
+
+def test_document_contradicting_the_finance_site_list_is_flagged():
+    _, flags = resolve(document_departments=[("510", "Lindell Building", "PAF_1.pdf")])
+    assert any("puts department 510 at Lindell Building" in f.issue for f in flags)

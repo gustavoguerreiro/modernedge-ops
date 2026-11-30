@@ -8,7 +8,9 @@ tables, then drop, recreate and fill `core` in one transaction.
 Resolution steps run in order, each adding rows and exceptions:
   1. period          the month reported on
   2. contract terms  clients, buildings as amended, wage rates, burden
-  3. places          building aliases, departments, customers
+  3. forms           scanned personnel forms, read once by Claude (cached)
+  4. places          building aliases, departments, customers
+  5. employees       one record per person, aliases, assignments over time
   (further steps are added as the layer grows)
 """
 
@@ -18,12 +20,16 @@ import calendar
 import collections
 import datetime as dt
 import logging
+import re
 
 from sqlalchemy import Connection, Engine, select, text
 
 from app.raw import schema as raw
 from app.resolve import schema as core
+from app.llm.client import ExtractionUnavailable
+from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
 from app.resolve.exceptions import Flags
+from app.resolve.paf import PafDocument, department_evidence, read_pafs
 from app.resolve.places import Customer, FinanceSite, PlaceSources, Site, resolve_places
 from app.resolve.terms import resolve_terms
 
@@ -114,17 +120,98 @@ def _read_customers(conn: Connection) -> list[Customer]:
     return customers
 
 
-def build(engine: Engine) -> tuple[dict, Flags]:
+def _parse_date(value: str | None) -> dt.date | None:
+    """Dates as the roster writes them: 2026-10-26, and also 2026_10_01."""
+    match = re.fullmatch(r"\s*(\d{4})\D(\d{1,2})\D(\d{1,2})\s*", value or "")
+    return dt.date(*map(int, match.groups())) if match else None
+
+
+def _parse_int(value: str | None) -> int | None:
+    return int(value) if value and value.strip().lstrip("-").isdigit() else None
+
+
+def _yes(value: str | None) -> bool | None:
+    return None if not value else value.strip().upper() in ("Y", "YES", "TRUE", "1")
+
+
+def read_paf_documents(conn: Connection) -> list[PafDocument]:
+    doc = raw.paf_document.c
+    return [PafDocument(r.file_name, r.sha256, r.content)
+            for r in conn.execute(select(doc.file_name, doc.sha256, doc.content).order_by(doc.file_name))]
+
+
+def read_employee_sources(conn: Connection) -> tuple[EmployeeSources, list[tuple[str, str, str]]]:
+    """The roster, the other systems' people, and the budget lines as
+    (building as written, name, ref): their building is resolved later."""
+    sources = EmployeeSources()
+    for r in conn.execute(select(raw.hr_roster).order_by(raw.hr_roster.c.source_row)):
+        sources.hr.append(HrRecord(
+            employee_id=r.employee_id.strip(), first_name=r.first_name, last_name=r.last_name,
+            middle_initial=r.middle_initial or None, job_class=r.job_class,
+            union_member=bool(_yes(r.union_member)), department=r.department, shift=r.shift,
+            employment_type=r.employment_type, hire_date=_parse_date(r.hire_date),
+            status=r.status, termination_date=_parse_date(r.termination_date),
+            primary_language=r.primary_language,
+            sick_days_remaining=_parse_int(r.sick_days_remaining),
+            sick_days_as_of=_parse_date(r.sick_days_as_of),
+            clinic_day_used=_yes(r.clinic_day_used), ref=_ref(r)))
+
+    for r in conn.execute(select(raw.payroll_employee).order_by(raw.payroll_employee.c.source_row)):
+        key = str(r.employee_id)
+        sources.people.append(SystemPerson("payroll", key, r.name, key, r.status, _ref(r)))
+    for r in conn.execute(select(raw.dispatch_worker).order_by(raw.dispatch_worker.c.source_row)):
+        sources.people.append(SystemPerson("dispatch", r.worker_id, r.display_name, r.hr_employee_no,
+                                           "ACTIVE" if r.active else "INACTIVE", _ref(r)))
+
+    # A badge is one person: keep the name it is most often punched under.
+    names = collections.defaultdict(collections.Counter)
+    first_ref = {}
+    punch = raw.ta_punch.c
+    query = (select(punch.badge, punch.employee_name, punch.source_file, punch.source_row)
+             .order_by(punch.source_file, punch.source_row))
+    for r in conn.execute(query):
+        names[r.badge][r.employee_name] += 1
+        first_ref.setdefault(r.badge, _ref(r))
+    for badge, counter in names.items():
+        sources.people.append(SystemPerson("timeclock", badge, counter.most_common(1)[0][0],
+                                           badge, None, first_ref[badge]))
+
+    budget = [(r.building, r.employee, _ref(r))
+              for r in conn.execute(select(raw.labor_budget_line).order_by(raw.labor_budget_line.c.source_row))
+              if r.employee]
+    return sources, budget
+
+
+def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
+    """`extractor` reads the scanned forms (a CachedExtractor); None skips them."""
     with engine.connect() as conn:
         period = read_period(conn)
         documents = read_documents(conn)
         entities = [(r.entity_code, r.name) for r in conn.execute(select(raw.finance_entity))]
         place_sources = read_place_sources(conn)
+        paf_documents = read_paf_documents(conn)
+        employee_sources, budget = read_employee_sources(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
+
+    forms, form_flags = read_pafs(paf_documents, extractor)
+    flags.extend(form_flags)
+
+    # The forms also say which building each department is (see places.py).
+    place_sources.document_departments = department_evidence(forms)
     place_rows, place_flags = resolve_places(rows[core.building], rows[core.client], place_sources)
     rows.update(place_rows)
     flags.extend(place_flags)
+
+    budget_building = {a["alias"]: a["building_name"]
+                       for a in rows[core.building_alias] if a["source"] == "labor_budget"}
+    employee_sources.budget = [BudgetLine(budget_building.get(b), b, name, ref) for b, name, ref in budget]
+    employee_sources.forms = forms
+    employee_rows, employee_flags = resolve_employees(employee_sources, rows[core.department],
+                                                      period["end_date"])
+    rows.update(employee_rows)
+    flags.extend(employee_flags)
+
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]
     return rows, flags
@@ -141,15 +228,30 @@ def write_core(engine: Engine, rows: dict) -> None:
                 conn.execute(table.insert(), table_rows)
 
 
+def _extractor(engine: Engine):
+    """Claude behind the answer cache, or None when no API key is set."""
+    from app.llm.cache import CachedExtractor, PostgresStore
+    from app.llm.client import ClaudeExtractor
+
+    try:
+        return CachedExtractor(ClaudeExtractor.from_settings(), PostgresStore(engine))
+    except ExtractionUnavailable as exc:
+        logger.warning("scanned forms will not be read: %s", exc)
+        return None
+
+
 def main() -> None:
     from app.db import get_engine
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     engine = get_engine()
-    rows, flags = build(engine)
+    extractor = _extractor(engine)
+    rows, flags = build(engine, extractor)
     write_core(engine, rows)
     for table in core.metadata.sorted_tables:
         logger.info("core.%-22s %5d rows", table.name, len(rows.get(table, [])))
+    if extractor is not None:
+        logger.info("model calls made: %d (the rest came from the answer cache)", extractor.calls)
     for flag in flags:
         logger.warning("exception: [%s] %s: %s -> %s (confidence %.2f)",
                        flag.source, flag.record_ref, flag.issue, flag.action_taken, flag.confidence)
