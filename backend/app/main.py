@@ -1,10 +1,18 @@
-"""HTTP API consumed by the React interface."""
+"""HTTP API consumed by the React interface.
+
+Started by uvicorn (see backend/Dockerfile). Importing `settings` here makes
+the process fail at startup, with the name of the missing variable, when the
+configuration is incomplete, instead of failing later mid-run.
+"""
 
 from fastapi import FastAPI
+
+from app.config import settings
 
 app = FastAPI(title="ModernEdge Operations Platform")
 
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"status": "ok"}
+    """Liveness check. Also reports whether payroll writes are disabled."""
+    return {"status": "ok", "payroll_dry_run": settings.payroll_dry_run}
