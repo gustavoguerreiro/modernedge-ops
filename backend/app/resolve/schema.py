@@ -79,6 +79,50 @@ labor_burden = Table(
     Column("source_file", Text, nullable=False),
 )
 
+# How each system refers to a building: a site code, an abbreviation, a
+# description. Look up with (source, alias); source is timeclock, dispatch,
+# finance or labor_budget. Unmapped aliases have no row (they are exceptions).
+building_alias = Table(
+    "building_alias", metadata,
+    Column("source", Text, primary_key=True),
+    Column("alias", Text, primary_key=True),          # exactly as the source writes it
+    Column("building_name", Text, nullable=False),
+    Column("match_method", Text, nullable=False),     # EXACT, ALL_WORDS, SOME_WORDS (names.py)
+    Column("confidence", Float, nullable=False),
+    Column("active", Boolean, nullable=False),        # as the source marks the code
+    Column("source_ref", Text, nullable=False),
+)
+
+# Cost centres: the department numbers used by HR and the general ledger.
+# building_name is null for a department that is not a building (float pool).
+department = Table(
+    "department", metadata,
+    Column("department_code", Text, primary_key=True),
+    Column("department_name", Text),
+    Column("building_name", Text),
+    Column("entity_code", Text),                      # entity booking its labor (ledger)
+    Column("hr_location", Text),                      # HR home location code, e.g. BLD-04
+    Column("match_method", Text),                     # FINANCE_SITE or ELIMINATION
+    Column("confidence", Float),
+    Column("source_ref", Text, nullable=False),
+)
+
+# Finance customer records and the client each one belongs to. A client can
+# have several; `billing` marks the one its invoices are issued to.
+customer = Table(
+    "customer", metadata,
+    Column("entity_code", Text, primary_key=True),
+    Column("customer_no", Text, primary_key=True),
+    Column("customer_name", Text, nullable=False),
+    Column("client_name", Text),                      # null: matches no agreement
+    Column("status", Text),                           # from the customer master
+    Column("in_master", Boolean, nullable=False),     # listed by the customers API
+    Column("billing", Boolean, nullable=False),
+    Column("match_method", Text),
+    Column("confidence", Float),
+    Column("source_ref", Text, nullable=False),
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,
