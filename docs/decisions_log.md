@@ -161,3 +161,63 @@ defined.
 right, from 0 to 1. 1.0 means a clear rule was applied and is flagged for
 visibility. 0.5 to 0.9 means a reasonable call on ambiguous data. Below 0.5
 means a guess, or nothing could be done, so a person must look.
+
+## Buildings, departments and customers
+
+### D-014 Names are matched by rule, not by a table of spellings
+
+**Ambiguity:** Each system spells buildings and clients its own way ("Meridian
+One", "MERIDIAN 1", "Meridian One Bldg", "Meridian 1"; "Corlett Asset
+Management", "Corlett Asset Mgmt LLC"). A hand-written mapping would work for
+this dataset and fail on the next.
+**Decision:** The contract name is canonical. Other names are compared word by
+word: a word matches itself, its number ("1" and "One") or an abbreviation of
+it (same first letter, letters in order: "TWR", "Bldg", "Mgmt"). The first
+words must match. The candidate with the most matching words wins. A tie, or
+no match, is not mapped and becomes an exception. Each mapping records its
+method and confidence: 1.0 exact, 0.9 every word matched, 0.8 some words
+("Corlett" for Corlett Building).
+**Why:** These rules describe how people abbreviate, not this client's data,
+so they carry over to an unseen dataset. Requiring the first word stops
+"Fairlane Management Co" from matching "Corlett Asset Management" on
+"Management". Refusing ties stops "Bramwell" from being guessed as one of two
+buildings.
+
+### D-015 Two active time clock codes for Bramwell Annex are combined
+
+**Conflict:** The time clock lists both `S-106` ("BRAMWELL ANNEX") and `S-116`
+("BRAMWELL ANX") as active, and punches use both.
+**Decision:** Both codes, and both names, map to Bramwell Annex. Flagged at
+0.9.
+**Why:** Both names match only Bramwell Annex, and Bramwell Annex employees
+punch under both codes. Dropping either would lose real hours. The inactive
+dispatch site "Meridian One Bldg (OLD - DO NOT USE)" is mapped the same way and
+kept marked inactive, so any old posting still lands on the right building.
+
+### D-016 Department 460 is Bramwell Annex, by elimination
+
+**Conflict:** HR (home location `BLD-06`) and the general ledger both use
+department 460, but the finance site list stops at 450 and has no entry for
+Bramwell Annex.
+**Decision:** When exactly one department is missing from the site list and
+exactly one building has no department, they are paired. Confidence 0.7,
+flagged. With more than one left on either side, nothing is paired and each
+is flagged.
+**Why:** It is the only pairing consistent with every other department.
+Checked independently: all 487 clock punches of department 460 employees are
+at Bramwell Annex codes. The employee step will make that check part of the
+run.
+
+### D-017 Corlett's billing customer is NFS 2207, not NBS C-1004
+
+**Conflict:** The NBS customer master lists "Corlett Asset Management" as
+C-1004. Every Corlett invoice and receivable is under NFS customer 2207
+("Corlett Asset Mgmt LLC"), which is missing from the NFS customer master. The
+agreement is signed by NFS (Northgate Facility Staffing Inc.).
+**Decision:** Both records belong to the client. The billing customer is the
+one that carries invoices or receivables under the contracting entity: NFS
+2207. C-1004 is kept as an alias. Both are flagged (0.9 for the missing master
+record, 0.8 for the duplicate).
+**Why:** Revenue and AR must follow where the money is actually billed, and
+that agrees with the contract. Keeping C-1004 attached to the client means it
+could never split Corlett's figures if it were used later.

@@ -88,10 +88,27 @@ Built from `raw` only, and rebuilt in one transaction on every run.
 |---|---|---|
 | Period | `resolve/build.py` | `period` |
 | Contract terms | `resolve/contracts.py`, `resolve/terms.py` | `client`, `building`, `building_post_change`, `wage_rate`, `labor_burden` |
+| Places | `resolve/names.py`, `resolve/places.py` | `building_alias`, `department`, `customer` |
 | Exceptions | `resolve/exceptions.py` | `exception` |
 
 `building.contracted_headcount` is day plus night posts under the agreement as
 amended at period end (D-011).
+
+The contracts give each building and client its canonical name. Every other
+system's code or spelling for it is mapped onto that name:
+
+| Source | Refers to a building as | Example |
+|---|---|---|
+| Time clock | site code, or site name in the older layout | `S-102`, `MERIDIAN 1` |
+| Dispatch | site id | `DS-4681` ("Meridian One Bldg") |
+| Finance | site name on invoices; department number in the ledger | `Meridian 1`, `420` |
+| HR | department number and home location | `420`, `BLD-02` |
+| Labor budget | building name | `Meridian One` |
+
+Names are matched word by word, accepting abbreviations and number words
+(D-014), so there is no list of spellings to maintain. To find a record's
+building, look up `(source, alias)` in `building_alias`, or the department in
+`department`. Revenue and receivables reach a client through `customer`.
 
 ## Tests
 
@@ -117,6 +134,8 @@ what was sent and how often.
 | `tests/test_raw_load.py` | Reporting period inference |
 | `tests/test_contracts.py` | Document classification, Schedule B rows, pricing, Exhibit C template, amendments, wage schedule |
 | `tests/test_terms.py` | Amendments applied by effective date, entity matching, template fallback, exceptions raised |
+| `tests/test_names.py` | Abbreviations, number words, first word must match, ambiguity |
+| `tests/test_places.py` | Site codes and names, duplicate codes, departments by elimination, billing customer |
 
 Test fixtures are synthetic. No client data is committed.
 
