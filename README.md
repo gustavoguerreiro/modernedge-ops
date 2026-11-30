@@ -51,7 +51,23 @@ _TBD_
 
 ## Tests
 
-_TBD_
+Tests run inside the backend image, with the same dependencies as the system:
+
+```bash
+docker compose run --rm --no-deps backend pytest
+```
+
+They need no network or client systems. A scripted fake server stands in for
+each API, so tests can replay the failures seen in the real systems (rate
+limits, `503` on writes, expired tokens, failed report jobs) and check exactly
+what was sent and how often.
+
+| Area | What is covered |
+|---|---|
+| `tests/test_http.py` | Retry statuses, `Retry-After`, backoff, attempt cap, transport errors |
+| `tests/test_payroll_client.py` | Pagination past the page cap; a write is never repeated after `503` or a lost connection |
+| `tests/test_dispatch_client.py` | Token reuse, early renewal, one renewal on `invalid_token`, cursor pagination |
+| `tests/test_finance_client.py` | Basic auth, offset pagination, report polling and resubmission |
 
 ## How margin and unbilled coverage are calculated
 
