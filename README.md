@@ -53,7 +53,7 @@ before it.
 | Layer | Schema | What it holds | Status |
 |---|---|---|---|
 | Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
-| Resolved | _TBD_ | One record per employee, building, department and client; exceptions | Next |
+| Resolved | `core` | One record per employee, building, department and client; exceptions | In progress |
 | Outputs | _TBD_ | KPIs, AR aging, payroll submissions, backup notes | Later |
 
 ### Raw layer
@@ -75,6 +75,23 @@ docker compose exec backend python -m app.raw.load
 Files are found by folder and pattern, and columns by header name, so another
 dataset with the same structure loads without code changes. The raw schema is
 rebuilt in a single transaction on every run (decision D-007).
+
+### Resolved layer
+
+```bash
+docker compose exec backend python -m app.resolve.build
+```
+
+Built from `raw` only, and rebuilt in one transaction on every run.
+
+| Step | Code | Core tables |
+|---|---|---|
+| Period | `resolve/build.py` | `period` |
+| Contract terms | `resolve/contracts.py`, `resolve/terms.py` | `client`, `building`, `building_post_change`, `wage_rate`, `labor_burden` |
+| Exceptions | `resolve/exceptions.py` | `exception` |
+
+`building.contracted_headcount` is day plus night posts under the agreement as
+amended at period end (D-011).
 
 ## Tests
 
@@ -98,6 +115,8 @@ what was sent and how often.
 | `tests/test_raw_files.py` | File discovery, dated headers, clock layout detection, spreadsheet row numbers, chat parsing |
 | `tests/test_raw_reports.py` | Amount formats, the three report layouts, control-total mismatches stop the run |
 | `tests/test_raw_load.py` | Reporting period inference |
+| `tests/test_contracts.py` | Document classification, Schedule B rows, pricing, Exhibit C template, amendments, wage schedule |
+| `tests/test_terms.py` | Amendments applied by effective date, entity matching, template fallback, exceptions raised |
 
 Test fixtures are synthetic. No client data is committed.
 

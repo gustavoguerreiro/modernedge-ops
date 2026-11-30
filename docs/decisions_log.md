@@ -113,3 +113,51 @@ report that was truncated or misread would produce figures that do not tie,
 and stopping is better than publishing them. The fixed-width ledger's columns
 come from its dashed ruler line, not from hard-coded positions, and its page
 breaks (where headers repeat) are skipped.
+
+## Contract terms
+
+### D-010 Contracts are parsed deterministically, not by a model
+
+**Ambiguity:** Contract terms could be extracted with an LLM or with a parser.
+**Decision:** A parser reads the agreements, the amendment and the wage
+schedule. Documents are classified by their content, not their file name. A
+document that does not match the expected structure becomes an exception (or
+stops the run, for the wage schedule, without which no pay can be priced). It
+is never guessed at.
+**Why:** The PDFs come from one template, and the package promises unseen data
+"with the same structure". Contract terms drive headcount, pricing and billing,
+so they must be exact, and a parser is exact, testable and costs nothing per
+run. The model is used where it is indispensable: call-outs written in three
+languages and scanned forms.
+
+### D-011 Contracted headcount uses the agreement as amended at period end
+
+**Source:** KPI definitions ("agreement in force on October 31, 2026"; "an
+amendment overrides the agreement from its effective date").
+**Decision:** Amendments are applied in effective-date order when they take
+effect on or before the last day of the period. Corlett Building's night posts
+go from 7 to 8 (Amendment No. 2, effective 2026-09-01), so its contracted
+headcount is 11. A later-dated amendment is recorded but not applied. If an
+amendment's "from" figure disagrees with the agreement, the new figure is still
+applied and the mismatch is flagged.
+**Why:** It applies the definition as written. Each building's `source_ref`
+lists the amendments applied, so the figure can be traced.
+
+### D-012 Backup note template comes from Exhibit C
+
+**Decision:** Template A when Exhibit C requires the replacement's full name
+and time on site (Meridian Realty Partners). Template B when it forbids
+personnel names (Corlett Asset Management). Billable coverage with no clear
+Exhibit C falls back to Template B and is flagged.
+**Why:** Template B never names anyone, so it is the safe default when the
+client's requirement is unclear. Only the heading line starts the exhibit,
+because Schedule B also mentions "subject to Exhibit C".
+
+### D-013 Meaning of an exception's confidence
+
+**Ambiguity:** `exceptions.csv` requires a confidence, but its scale is not
+defined.
+**Decision:** Confidence is how sure the system is that the action it took is
+right, from 0 to 1. 1.0 means a clear rule was applied and is flagged for
+visibility. 0.5 to 0.9 means a reasonable call on ambiguous data. Below 0.5
+means a guess, or nothing could be done, so a person must look.
