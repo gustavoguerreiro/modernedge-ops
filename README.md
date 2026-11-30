@@ -10,16 +10,40 @@ generates coverage backup notes for cost-plus clients.
 
 ## Quick start
 
+1. Start the client systems (payroll, dispatch, finance) so they are
+   reachable at `PAYROLL_URL`, `DISPATCH_URL` and `FINANCE_URL`.
+2. Put the client files in `./data`, or point `DATA_DIR` at them.
+3. Run:
+
 ```bash
-cp .env.example .env          # add ANTHROPIC_API_KEY
-# put the client files in ./data (or point DATA_DIR elsewhere)
+export ANTHROPIC_API_KEY=...   # or put it in a .env file
 docker compose up --build
 ```
 
-The client systems (payroll, dispatch, finance) must be reachable at
-`PAYROLL_URL`, `DISPATCH_URL` and `FINANCE_URL`.
+Outputs are written to `./output`. Requires Docker Compose v2.24 or later.
 
-Outputs are written to `./output`.
+## Configuration
+
+No URLs or credentials live in the code. Every setting is declared in
+`backend/app/config.py` and its value comes from, lowest to highest priority:
+
+| Source | Committed | Purpose |
+|---|---|---|
+| `.env.example` | yes | Defaults: local URLs, local database, the mock systems' published test credentials |
+| `.env` | no | Local overrides and real secrets such as `ANTHROPIC_API_KEY` |
+| Shell environment | n/a | e.g. `PAYROLL_URL=... docker compose up` to point at other client systems |
+
+Blank values are ignored, so they never hide a default. If a required setting
+is missing everywhere, the backend stops at startup and names it.
+
+| Variable | Meaning |
+|---|---|
+| `DATA_DIR` | Folder holding the client files (default `./data`), mounted read-only |
+| `PAYROLL_URL`, `DISPATCH_URL`, `FINANCE_URL` | Base URLs of the client systems |
+| `ANTHROPIC_API_KEY` | Model provider key, for call-out extraction and the chatbot |
+| `PAYROLL_DRY_RUN` | `true` computes payroll decisions without writing them |
+
+The full list, with comments, is in `.env.example`.
 
 ## Architecture
 
@@ -36,3 +60,7 @@ _TBD_
 ## Deferred
 
 _TBD_
+
+## Decisions
+
+See [docs/decisions_log.md](docs/decisions_log.md).
