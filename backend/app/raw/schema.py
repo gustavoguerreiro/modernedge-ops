@@ -23,6 +23,7 @@ from sqlalchemy import (
     Column,
     Date,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     Table,
@@ -66,6 +67,7 @@ hr_roster = Table(
 paf_document = Table(
     "paf_document", metadata,
     Column("file_name", Text, nullable=False),
+    Column("content", LargeBinary, nullable=False),   # the PDF itself
     Column("sha256", Text, nullable=False),
     Column("page_count", Integer, nullable=False),
     Column("has_text_layer", Boolean, nullable=False),

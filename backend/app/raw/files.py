@@ -102,16 +102,19 @@ def read_hr_roster(path: Path) -> list[dict]:
 # --- Personnel Action Forms ----------------------------------------------------
 
 def read_paf_document(path: Path) -> dict:
-    """Register one scanned form: hash, page count and whether it has text.
+    """Register one scanned form: its bytes, hash, page count and whether it
+    has a text layer.
 
-    The hash lets a later run tell whether a form changed since it was
-    extracted, so extraction (an LLM call) is not repeated needlessly.
+    The bytes are kept so the resolution step reads the form from `raw` like
+    every other source. The hash identifies the form's content, so reading it
+    with a model (which costs money) is never repeated for the same file.
     """
     data = path.read_bytes()
     reader = PdfReader(path)
     has_text = any((page.extract_text() or "").strip() for page in reader.pages)
     return {
         "file_name": path.name,
+        "content": data,
         "sha256": hashlib.sha256(data).hexdigest(),
         "page_count": len(reader.pages),
         "has_text_layer": has_text,
