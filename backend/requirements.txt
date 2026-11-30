@@ -19,8 +19,8 @@ pydantic-settings==2.7.1
 openpyxl==3.1.5
 pypdf==5.1.0
 
-# Model provider SDK (call-out extraction, chatbot)
-anthropic==0.42.0
+# Model provider SDK (scanned forms, call-out extraction, chatbot)
+anthropic==2.15.0
 
 # Tests
 pytest==8.3.4
