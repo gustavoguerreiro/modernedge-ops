@@ -53,8 +53,8 @@ before it.
 | Layer | Schema | What it holds | Status |
 |---|---|---|---|
 | Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
-| Resolved | `core` | One record per employee, building, department and client; exceptions | In progress |
-| Outputs | _TBD_ | KPIs, AR aging, payroll submissions, backup notes | Later |
+| Resolved | `core` | One record per employee, building, department and client; attendance, coverage, labor tie-out; exceptions | Built (call-outs added in Part B) |
+| Outputs | files in `./output` | `exceptions.csv` so far; KPIs, AR aging, payroll submissions and backup notes to come | In progress |
 
 ### Raw layer
 
@@ -91,6 +91,9 @@ Built from `raw` only, and rebuilt in one transaction on every run.
 | Scanned forms | `resolve/paf.py`, `llm/` | `personnel_action` |
 | Places | `resolve/names.py`, `resolve/places.py` | `building_alias`, `department`, `customer` |
 | Employees | `resolve/employees.py` | `employee`, `employee_alias`, `employee_assignment` |
+| Attendance | `resolve/attendance.py` | `attendance` |
+| Coverage | `resolve/coverage.py` | `coverage` |
+| Labor tie-out | `resolve/labor.py` | `labor_tieout` |
 | Exceptions | `resolve/exceptions.py` | `exception` |
 
 `building.contracted_headcount` is day plus night posts under the agreement as
@@ -118,6 +121,22 @@ name (D-021). Approved personnel forms are applied (D-019, D-020), so
 `employee_assignment` says which department and building each person belonged
 to on each day; labor is attributed with it.
 
+### Labor tie-out
+
+Clock punches become worked shifts, each paid at 8 hours (D-024). Dispatch
+postings are replayed to find who covered each open shift, and on what terms.
+From those, the labor cost is rebuilt by department, week and ledger account
+and set next to the general ledger in `core.labor_tieout` (D-026):
+
+| Account | Rebuilt as |
+|---|---|
+| Straight time | 8 × base rate for every shift worked by someone employed that day |
+| Overtime premium | 8 × base rate × 0.5 for every overtime coverage shift |
+| Paid leave, burden | Ledger amount only, until the call-out step decides paid sick days (D-028) |
+
+Straight time and overtime tie to the cent. The only difference is explained:
+the ledger still charges a transferred employee to her old department (D-027).
+
 ### Model calls
 
 Claude is used only where a rule cannot do the job. So far that is reading the
@@ -126,6 +145,16 @@ is stored in the `llm` schema keyed by task, model, prompt, schema and input
 hash. The raw and core rebuilds never touch it, so a re-run makes no model call
 for anything already read. Without `ANTHROPIC_API_KEY` the run still completes:
 the forms are flagged as unread and the roster is used as it stands.
+
+### Outputs
+
+```bash
+docker compose exec backend python -m app.outputs.write
+```
+
+| File | Built from |
+|---|---|
+| `output/exceptions.csv` | `core.exception`: every record flagged by any step, with the action taken and a confidence (D-013) |
 
 ## Tests
 
@@ -156,6 +185,9 @@ what was sent and how often.
 | `tests/test_llm_cache.py` | One model call per distinct question; a new document or prompt is asked again |
 | `tests/test_paf.py` | What is sent for a form, unreadable forms, no API key, department facts from forms |
 | `tests/test_employees.py` | Links by ID and name, unsigned and future forms, transfers and terminations, payroll status, budget |
+| `tests/test_attendance.py` | Both clock layouts, after-midnight and back-to-back shifts, missing punches, punches after termination |
+| `tests/test_coverage.py` | Replaying posting history, absent employee by building, coverage confirmed by the clock |
+| `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, explained and unexplained differences |
 
 Test fixtures are synthetic. No client data is committed.
 

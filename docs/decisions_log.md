@@ -299,3 +299,78 @@ payroll writer will not post absences for an employee whose payroll record is
 not active, and will send them to the review queue instead.
 **Why:** An absence posted against a record payroll cannot process would be
 rejected later, after the `202` (D-004).
+
+## Attendance and the labor tie-out
+
+### D-024 A punch belongs to the shift it is nearest to, by kind
+
+**Ambiguity:** Punches carry no shift. Night shifts end after midnight, and an
+employee covering a night shift after a day shift punches out at 15:02 and in
+again at 15:47.
+**Decision:** Using the KPI definitions' schedule (Day 07:00 to 15:00, Night
+16:00 to 00:00, a night shift dated the day it starts), a clock-in is placed in
+the shift whose start is nearest, a clock-out by the nearest end, a break by
+the nearest middle. A punch more than 4 hours from every shift is flagged and
+ignored. All the punches of one employee in one shift make one worked shift,
+paid at 8 hours whatever the punch times say. The newer clock layout's ISO
+times are converted to the buildings' time zone, which dispatch records for
+each site. A shift missing its clock-in or clock-out still counts as worked
+and is flagged (0.8).
+**Why:** It follows the schedule the KPIs are defined on, and it handles the
+two hard cases (after midnight, back-to-back shifts) without guessing from
+the order of punches.
+
+### D-025 Punches after a termination are not paid labor
+
+**Conflict:** Jennifer Moore's termination (form approved, last day
+2026-10-09) is in the roster, but her badge punched full night shifts on
+2026-10-12 and 2026-10-13 at Halcyon Tower.
+**Decision:** The shifts stay in attendance and are flagged at 0.3 for a
+person to check, since someone else may be using the badge. They are not
+counted as paid labor.
+**Why:** She was not employed on those days. The ledger agrees: Halcyon
+Tower's straight time for that week ties exactly once those two shifts
+($385.60) are left out.
+
+### D-026 How the ledger's labor cost is rebuilt
+
+**Decision:** For each department, week and account, the labor cost is
+rebuilt from the records and set next to the ledger (`core.labor_tieout`):
+- straight time: 8 hours × the base rate in force that day, for every shift
+  worked by someone employed that day;
+- overtime premium: 8 × base rate × 0.5 for every coverage shift dispatch
+  filled on overtime and the clock confirms;
+- a coverage shift is charged to the department of the building where it was
+  worked; any other shift to the employee's department that day, from the
+  roster as updated by approved forms.
+Accounts are recognised by name (straight time, overtime, leave, taxes and
+benefits), not by number.
+**Result:** Straight time ($233,266.80) and overtime premium ($1,368.40) tie
+to the cent across all six departments and five weeks. The one difference is
+D-027.
+**Why:** "Labor and finance must tie" can only be shown by rebuilding one
+from the other. Doing it by department and week means a difference points at
+the people and days that cause it.
+
+### D-027 The ledger books Mimoza Leka to her old department
+
+**Conflict:** From 2026-10-19 Mimoza Leka works at Meridian One under an
+approved transfer (D-020), but the ledger charges her shifts to department
+430 (Meridian Plaza), as the stale roster does: $1,928.00 of straight time,
+plus burden, in the weeks ending 2026-10-25 and 2026-11-01.
+**Decision:** The labor cost KPI follows its definition and uses the ledger as
+booked. The tie-out explains the difference automatically (the ledger equals
+the rebuilt cost when charged to the roster's department) and it is flagged
+at 0.9 with the amount.
+**Why:** The KPI definitions say to follow the definition where the data
+disagrees and to record it. Moving cost between departments is finance's
+correction to make, so the system reports it instead of silently changing it.
+
+### D-028 Paid leave and burden are tied once call-outs are decided
+
+**Decision:** Paid leave depends on which call-outs are paid sick days under
+the union rules, which is Part B. Until then the tie-out lists the paid leave
+and burden accounts with the ledger amount and no rebuilt figure, rather than
+a figure that would not be exact.
+**Why:** A partial rebuild that "nearly ties" would hide real differences.
+Part B feeds its decisions back here (brief, item 8).
