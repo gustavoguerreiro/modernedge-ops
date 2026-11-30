@@ -138,6 +138,7 @@ employee = Table(
     Column("rate_group", Text, nullable=False),       # UNION or NON_UNION (wage_rate)
     Column("employment_type", Text),                  # PERMANENT, FLOATER, TEMP
     Column("department_code", Text),
+    Column("roster_department_code", Text),           # as the roster says, before forms
     Column("building_name", Text),                    # null for the float pool
     Column("shift", Text),
     Column("hire_date", Date),
@@ -219,6 +220,20 @@ coverage = Table(
     Column("fill_type", Text),                        # STANDARD or OT
     Column("covering_attendance", Text),              # the punch that confirms it, if any
     Column("source_ref", Text, nullable=False),
+)
+
+# Labor tie-out: the ledger's labor cost next to the cost rebuilt from the
+# records, by department, week and account. rebuilt_amount is null for an
+# account not yet rebuilt (paid leave and its burden come with the call-outs).
+labor_tieout = Table(
+    "labor_tieout", metadata,
+    Column("department_code", Text),
+    Column("week_ending", Date, nullable=False),
+    Column("account", Text, nullable=False),
+    Column("ledger_amount", Money, nullable=False),
+    Column("rebuilt_amount", Money),
+    Column("difference", Money),                      # ledger minus rebuilt
+    Column("explanation", Text),
 )
 
 # Everything that could not be resolved or was flagged (output/exceptions.csv).

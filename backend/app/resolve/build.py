@@ -13,6 +13,7 @@ Resolution steps run in order, each adding rows and exceptions:
   5. employees       one record per person, aliases, assignments over time
   6. attendance      clock punches turned into worked shifts
   7. coverage        dispatch postings: who was out, who covered
+  8. labor tie-out   the ledger's labor cost rebuilt from the records
   (further steps are added as the layer grows)
 """
 
@@ -34,6 +35,7 @@ from app.resolve.attendance import Punch, build_attendance
 from app.resolve.coverage import Posting, PostingEvent, resolve_coverage
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
 from app.resolve.exceptions import Flags
+from app.resolve.labor import Rates, tie_out_labor
 from app.resolve.paf import PafDocument, department_evidence, read_pafs
 from app.resolve.places import Customer, FinanceSite, PlaceSources, Site, resolve_places
 from app.resolve.terms import resolve_terms
@@ -205,6 +207,13 @@ def read_postings(conn: Connection) -> list[Posting]:
             for r in conn.execute(select(raw.dispatch_posting).order_by(p.shift_date, p.posting_id))]
 
 
+def read_ledger(conn: Connection) -> list[dict]:
+    gl = raw.gl_labor_line.c
+    return [dict(r._mapping) for r in conn.execute(
+        select(gl.entity_code, gl.department, gl.account, gl.account_name, gl.week_ending, gl.amount,
+               gl.source_file, gl.source_row))]
+
+
 def read_timezone(conn: Connection) -> ZoneInfo:
     """The buildings' time zone, as dispatch records it for its sites."""
     zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
@@ -225,6 +234,7 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         employee_sources, budget = read_employee_sources(conn)
         punches = read_punches(conn)
         postings = read_postings(conn)
+        ledger = read_ledger(conn)
         tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
@@ -266,6 +276,13 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         rows[core.employee_assignment], rows[core.attendance])
     rows.update(coverage_rows)
     flags.extend(coverage_flags)
+
+    rates = Rates(rows[core.wage_rate], rows[core.labor_burden])
+    tieout_rows, tieout_flags = tie_out_labor(
+        rows[core.attendance], rows[core.coverage], employees, rows[core.employee_assignment],
+        rows[core.department], rates, ledger, period)
+    rows.update(tieout_rows)
+    flags.extend(tieout_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]
