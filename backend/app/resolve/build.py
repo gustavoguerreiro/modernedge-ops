@@ -12,6 +12,7 @@ Resolution steps run in order, each adding rows and exceptions:
   4. places          building aliases, departments, customers
   5. employees       one record per person, aliases, assignments over time
   6. attendance      clock punches turned into worked shifts
+  7. coverage        dispatch postings: who was out, who covered
   (further steps are added as the layer grows)
 """
 
@@ -30,6 +31,7 @@ from app.raw import schema as raw
 from app.resolve import schema as core
 from app.llm.client import ExtractionUnavailable
 from app.resolve.attendance import Punch, build_attendance
+from app.resolve.coverage import Posting, PostingEvent, resolve_coverage
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
 from app.resolve.exceptions import Flags
 from app.resolve.paf import PafDocument, department_evidence, read_pafs
@@ -191,6 +193,18 @@ def read_punches(conn: Connection) -> list[Punch]:
     return [Punch(r.badge, r.site, r.event, r.punch_time, _ref(r)) for r in conn.execute(query)]
 
 
+def read_postings(conn: Connection) -> list[Posting]:
+    """Postings with their event history in order."""
+    ev = raw.dispatch_posting_event.c
+    events = collections.defaultdict(list)
+    for r in conn.execute(select(raw.dispatch_posting_event).order_by(ev.posting_id, ev.seq)):
+        events[r.posting_id].append(PostingEvent(r.type, r.worker_id, r.fill_type))
+    p = raw.dispatch_posting.c
+    return [Posting(r.posting_id, r.site_id, r.shift_date, r.shift, r.reason, r.status,
+                    r.absent_employee_text, tuple(events[r.posting_id]), _ref(r))
+            for r in conn.execute(select(raw.dispatch_posting).order_by(p.shift_date, p.posting_id))]
+
+
 def read_timezone(conn: Connection) -> ZoneInfo:
     """The buildings' time zone, as dispatch records it for its sites."""
     zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
@@ -210,6 +224,7 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         paf_documents = read_paf_documents(conn)
         employee_sources, budget = read_employee_sources(conn)
         punches = read_punches(conn)
+        postings = read_postings(conn)
         tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
@@ -241,6 +256,16 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
                                                          employees, tz, period)
     rows.update(attendance_rows)
     flags.extend(attendance_flags)
+
+    worker_employee = {a["alias"]: a["employee_id"]
+                       for a in rows[core.employee_alias] if a["source"] == "dispatch"}
+    dispatch_building = {a["alias"]: a["building_name"]
+                         for a in rows[core.building_alias] if a["source"] == "dispatch"}
+    coverage_rows, coverage_flags = resolve_coverage(
+        postings, worker_employee, dispatch_building, employees,
+        rows[core.employee_assignment], rows[core.attendance])
+    rows.update(coverage_rows)
+    flags.extend(coverage_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]

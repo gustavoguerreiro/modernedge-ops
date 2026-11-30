@@ -203,6 +203,24 @@ attendance = Table(
     Column("source_ref", Text, nullable=False),       # first punch's file and row
 )
 
+# Dispatch postings: each open shift, who was out, who covered and how.
+coverage = Table(
+    "coverage", metadata,
+    Column("posting_id", Text, primary_key=True),
+    Column("building_name", Text),
+    Column("shift_date", Date, nullable=False),
+    Column("shift", Text, nullable=False),            # DAY or NIGHT
+    Column("reason", Text),                           # CALLOUT or VACATION
+    Column("status", Text),                           # FILLED, EXPIRED, CANCELLED
+    Column("absent_employee_text", Text),             # as dispatch wrote it
+    Column("absent_employee_id", Text),
+    Column("covering_worker_id", Text),
+    Column("covering_employee_id", Text),
+    Column("fill_type", Text),                        # STANDARD or OT
+    Column("covering_attendance", Text),              # the punch that confirms it, if any
+    Column("source_ref", Text, nullable=False),
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,
