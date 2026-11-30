@@ -11,6 +11,7 @@ Resolution steps run in order, each adding rows and exceptions:
   3. forms           scanned personnel forms, read once by Claude (cached)
   4. places          building aliases, departments, customers
   5. employees       one record per person, aliases, assignments over time
+  6. attendance      clock punches turned into worked shifts
   (further steps are added as the layer grows)
 """
 
@@ -21,12 +22,14 @@ import collections
 import datetime as dt
 import logging
 import re
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, Engine, select, text
 
 from app.raw import schema as raw
 from app.resolve import schema as core
 from app.llm.client import ExtractionUnavailable
+from app.resolve.attendance import Punch, build_attendance
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
 from app.resolve.exceptions import Flags
 from app.resolve.paf import PafDocument, department_evidence, read_pafs
@@ -182,6 +185,21 @@ def read_employee_sources(conn: Connection) -> tuple[EmployeeSources, list[tuple
     return sources, budget
 
 
+def read_punches(conn: Connection) -> list[Punch]:
+    p = raw.ta_punch.c
+    query = select(p.badge, p.site, p.event, p.punch_time, p.source_file, p.source_row)         .order_by(p.source_file, p.source_row)
+    return [Punch(r.badge, r.site, r.event, r.punch_time, _ref(r)) for r in conn.execute(query)]
+
+
+def read_timezone(conn: Connection) -> ZoneInfo:
+    """The buildings' time zone, as dispatch records it for its sites."""
+    zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
+                                if r.timezone)
+    if not zones:
+        raise RuntimeError("dispatch lists no site time zone; clock times cannot be placed")
+    return ZoneInfo(zones.most_common(1)[0][0])
+
+
 def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
     """`extractor` reads the scanned forms (a CachedExtractor); None skips them."""
     with engine.connect() as conn:
@@ -191,6 +209,8 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         place_sources = read_place_sources(conn)
         paf_documents = read_paf_documents(conn)
         employee_sources, budget = read_employee_sources(conn)
+        punches = read_punches(conn)
+        tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
 
@@ -211,6 +231,16 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
                                                       period["end_date"])
     rows.update(employee_rows)
     flags.extend(employee_flags)
+
+    badge_employee = {a["alias"]: a["employee_id"]
+                      for a in rows[core.employee_alias] if a["source"] == "timeclock"}
+    site_building = {a["alias"]: a["building_name"]
+                     for a in rows[core.building_alias] if a["source"] == "timeclock"}
+    employees = {e["employee_id"]: e for e in rows[core.employee]}
+    attendance_rows, attendance_flags = build_attendance(punches, badge_employee, site_building,
+                                                         employees, tz, period)
+    rows.update(attendance_rows)
+    flags.extend(attendance_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]

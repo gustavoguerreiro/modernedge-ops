@@ -6,7 +6,7 @@ names the document or rows it was resolved from, so a figure built on it can
 be traced back.
 """
 
-from sqlalchemy import Boolean, Column, Date, Float, Integer, MetaData, Numeric, Table, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, Integer, MetaData, Numeric, Table, Text
 
 SCHEMA = "core"
 metadata = MetaData(schema=SCHEMA)
@@ -187,6 +187,20 @@ personnel_action = Table(
     Column("approved", Boolean, nullable=False),      # every approval signed
     Column("applied", Boolean, nullable=False),
     Column("outcome", Text),
+)
+
+# Shifts worked, from clock punches: one row per employee, date and shift.
+# A night shift is dated the day it starts. Paid at 8 hours (KPI definitions).
+attendance = Table(
+    "attendance", metadata,
+    Column("employee_id", Text, nullable=False),
+    Column("shift_date", Date, nullable=False),
+    Column("shift", Text, nullable=False),            # DAY or NIGHT
+    Column("building_name", Text),                    # where the punches were
+    Column("first_in", DateTime),                     # local time; null if no clock-in
+    Column("last_out", DateTime),                     # local time; null if no clock-out
+    Column("punch_count", Integer, nullable=False),
+    Column("source_ref", Text, nullable=False),       # first punch's file and row
 )
 
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
