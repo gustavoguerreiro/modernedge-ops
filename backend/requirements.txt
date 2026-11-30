@@ -1,11 +1,26 @@
+# Pinned versions so every build installs exactly the same libraries.
+
+# HTTP API for the interface, and the server that runs it
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
+
+# Postgres: SQL toolkit/ORM and the driver it uses
 sqlalchemy==2.0.36
 psycopg[binary]==3.2.3
+
+# HTTP client for the payroll, dispatch and finance APIs
 httpx==0.28.1
+
+# Schema validation (including LLM output) and settings from env vars/files
 pydantic==2.10.4
 pydantic-settings==2.7.1
+
+# Client files: Excel workbooks (call-out log, labor budget) and PDF text
 openpyxl==3.1.5
 pypdf==5.1.0
+
+# Model provider SDK (call-out extraction, chatbot)
 anthropic==0.42.0
+
+# Tests
 pytest==8.3.4

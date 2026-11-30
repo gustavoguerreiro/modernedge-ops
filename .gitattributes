@@ -1,4 +1,9 @@
+# Store and check out text files with LF line endings on every OS.
+# Files with Windows CRLF endings break inside Linux containers
+# (e.g. "/bin/sh^M: not found").
 * text=auto eol=lf
+
+# Binary files: never convert or diff as text.
 *.pdf binary
 *.xlsx binary
 *.png binary
