@@ -1,8 +1,8 @@
-"""Name matching: abbreviations, numbers, ambiguity."""
+"""Name matching: buildings and clients (abbreviations, numbers, ambiguity) and people."""
 
 import pytest
 
-from app.resolve.names import is_ambiguous, match_name, word_matches
+from app.resolve.names import PersonName, is_ambiguous, match_name, person_name, same_person, word_matches
 
 BUILDINGS = ["Harbor Tower", "Harbor Plaza", "Lindell Building", "Pier One"]
 
@@ -55,3 +55,23 @@ def test_first_word_must_match():
     assert match_name("Fairlane Management Co", ["Corlett Asset Management"]) is None
     assert match_name("TRAINING ROOM - HQ", BUILDINGS) is None
     assert not is_ambiguous("TRAINING ROOM - HQ", BUILDINGS)
+
+
+@pytest.mark.parametrize("written, first, last", [
+    ("WALKER, BRIAN E", "BRIAN", "WALKER"),     # payroll
+    ("WALKER, BRIAN", "BRIAN", "WALKER"),       # older clock layout
+    ("Brian Walker", "BRIAN", "WALKER"),        # newer clock layout
+    ("Brian E. Walker", "BRIAN", "WALKER"),     # personnel form, middle initial dropped
+    ("Brian W.", "BRIAN", "W"),                 # dispatch, last initial only
+    ("Dragan Djordjević", "DRAGAN", "DJORDJEVIC"),
+])
+def test_person_names_in_every_format(written, first, last):
+    assert person_name(written) == PersonName(first, last)
+
+
+def test_same_person_full_or_by_initial():
+    walker = person_name("Brian Walker")
+    assert same_person(walker, person_name("WALKER, BRIAN E")) == "FULL"
+    assert same_person(walker, person_name("Brian W.")) == "INITIAL"
+    assert same_person(walker, person_name("Brian M.")) is None
+    assert same_person(walker, person_name("Bryan Walker")) is None

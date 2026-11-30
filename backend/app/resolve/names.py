@@ -26,6 +26,7 @@ ambiguous ("Bramwell" alone could be House or Annex), and it is not matched.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 # Number words, so "Meridian 1" matches "Meridian One". This is the English
@@ -108,3 +109,59 @@ def is_ambiguous(alias: str, candidates: list[str]) -> bool:
     scores = [_matched_words(alias_words, words(c)) for c in candidates]
     best = max(scores, default=0)
     return best > 0 and scores.count(best) > 1
+
+
+# --- People ---------------------------------------------------------------------
+#
+# People are written as "GONZALEZ, MIGUEL T" (payroll), "GONZALEZ, MIGUEL" and
+# "Miguel Gonzalez" (the two clock layouts), "Miguel G." (dispatch) and
+# "Brian E. Walker" (forms). Each is reduced to a first name and a last name.
+
+
+@dataclass(frozen=True)
+class PersonName:
+    first: str  # upper case, letters and digits only
+    last: str   # the same; a single letter when only the initial is written
+
+
+def _clean(text: str) -> str:
+    """Upper case, accents removed, letters and digits only: "Djordjević" -> "DJORDJEVIC"."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Z0-9]", "", text.upper())
+
+
+def person_name(text: str) -> PersonName | None:
+    """Split a written name into first and last name. Middle initials are dropped.
+
+    "LAST, FIRST M"  -> the part before the comma is the last name.
+    "First M. Last"  -> the first word is the first name, the rest (without
+                        single-letter middle initials) the last name.
+    """
+    if "," in text:
+        last, _, rest = text.partition(",")
+        given = rest.split()
+        if not given or not _clean(last):
+            return None
+        return PersonName(_clean(given[0]), _clean(last))
+
+    parts = text.split()
+    if len(parts) < 2:
+        return None
+    first, rest = parts[0], parts[1:]
+    # "Brian E. Walker": drop the middle initial; "Miguel G.": keep the only one.
+    if len(rest) > 1:
+        rest = [w for w in rest[:-1] if len(_clean(w)) > 1] + rest[-1:]
+    return PersonName(_clean(first), "".join(_clean(w) for w in rest))
+
+
+def same_person(a: PersonName, b: PersonName) -> str | None:
+    """How two names agree: "FULL", "INITIAL" (one gives only the last
+    initial, "Miguel G."), or None."""
+    if a.first != b.first or not a.last or not b.last:
+        return None
+    if a.last == b.last:
+        return "FULL"
+    shorter, longer = sorted((a.last, b.last), key=len)
+    if len(shorter) == 1 and longer.startswith(shorter):
+        return "INITIAL"
+    return None
