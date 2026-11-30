@@ -14,6 +14,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+# Tests ship in the image so they run with exactly the deployed dependencies:
+#   docker compose run --rm --no-deps backend pytest
+COPY pytest.ini ./
+COPY tests ./tests
 
 # Configuration is not baked into the image: Compose mounts .env.example at
 # /srv/.env.example and passes overrides as environment variables.
