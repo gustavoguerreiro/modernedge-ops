@@ -47,7 +47,34 @@ The full list, with comments, is in `.env.example`.
 
 ## Architecture
 
-_TBD_
+Data moves through layers in Postgres. Each layer only reads from the one
+before it.
+
+| Layer | Schema | What it holds | Status |
+|---|---|---|---|
+| Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
+| Resolved | _TBD_ | One record per employee, building, department and client; exceptions | Next |
+| Outputs | _TBD_ | KPIs, AR aging, payroll submissions, backup notes | Later |
+
+### Raw layer
+
+```bash
+docker compose exec backend python -m app.raw.load
+```
+
+| Source | Read by | Raw tables |
+|---|---|---|
+| HR roster, PAF scans | `raw/files.py` | `hr_roster`, `paf_document` |
+| Clock exports (both layouts), site codes | `raw/files.py` | `ta_punch`, `ta_site_code` |
+| Labor budget, call-out log, managers' chat | `raw/files.py` | `labor_budget_line`, `callout_log`, `chat_message` |
+| Agreements, amendment, wage schedule | `raw/files.py` | `contract_page` |
+| Dispatch API | `clients/dispatch.py` | `dispatch_site`, `dispatch_worker`, `dispatch_posting`, `dispatch_posting_event` |
+| Finance API and its reports | `clients/finance.py`, `raw/reports.py` | `finance_*`, `invoice_line`, `ar_item`, `gl_labor_line` |
+| Payroll API | `clients/payroll.py` | `payroll_employee`, `payroll_code` |
+
+Files are found by folder and pattern, and columns by header name, so another
+dataset with the same structure loads without code changes. The raw schema is
+rebuilt in a single transaction on every run (decision D-007).
 
 ## Tests
 
@@ -68,6 +95,11 @@ what was sent and how often.
 | `tests/test_payroll_client.py` | Pagination past the page cap; a write is never repeated after `503` or a lost connection |
 | `tests/test_dispatch_client.py` | Token reuse, early renewal, one renewal on `invalid_token`, cursor pagination |
 | `tests/test_finance_client.py` | Basic auth, offset pagination, report polling and resubmission |
+| `tests/test_raw_files.py` | File discovery, dated headers, clock layout detection, spreadsheet row numbers, chat parsing |
+| `tests/test_raw_reports.py` | Amount formats, the three report layouts, control-total mismatches stop the run |
+| `tests/test_raw_load.py` | Reporting period inference |
+
+Test fixtures are synthetic. No client data is committed.
 
 ## How margin and unbilled coverage are calculated
 

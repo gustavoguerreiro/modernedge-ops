@@ -79,3 +79,37 @@ times before the run fails loudly.
 **Why:** These are transient faults of the source systems. Data should not go
 missing because of one, and a run should never quietly continue with a report
 missing.
+
+## Raw layer
+
+### D-007 The raw layer is rebuilt from scratch on every run
+
+**Decision:** Every source is read first. Then, in one transaction, the `raw`
+schema is dropped, recreated and loaded. Rows keep the source's own text and
+carry `source_file` and `source_row`.
+**Why:** A rebuild cannot leave stale rows from an earlier run. Postgres DDL is
+transactional, so a failed run leaves the previous raw data untouched. The
+provenance columns are what let every figure in the interface be traced to a
+file line or an API record. State that must survive a run, such as the payroll
+write audit log, will live outside `raw`.
+
+### D-008 The reporting period is inferred, not hard-coded
+
+**Ambiguity:** The KPI definitions fix the period at October 2026, but the
+system is also run against an unseen dataset.
+**Decision:** `REPORT_PERIOD` (YYYY-MM) is used when set. Otherwise the period
+is the month with the most clock punches.
+**Why:** The client hands over one month of operations, and the clock is its
+densest record. A night shift's last punch past midnight on the 31st does not
+move the answer.
+
+### D-009 Finance reports must match their own control totals
+
+**Decision:** The parsers check every printed control figure: the invoice
+register's `REPORT TOTAL`, the receivables trailer's record count, and the
+ledger's `DEPT ... TOTAL` and `ENTITY TOTAL`. A mismatch stops the run.
+**Why:** Revenue, labor cost, margin and AR aging are built on these rows. A
+report that was truncated or misread would produce figures that do not tie,
+and stopping is better than publishing them. The fixed-width ledger's columns
+come from its dashed ruler line, not from hard-coded positions, and its page
+breaks (where headers repeat) are skipped.
