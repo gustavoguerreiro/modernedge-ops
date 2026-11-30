@@ -88,7 +88,9 @@ Built from `raw` only, and rebuilt in one transaction on every run.
 |---|---|---|
 | Period | `resolve/build.py` | `period` |
 | Contract terms | `resolve/contracts.py`, `resolve/terms.py` | `client`, `building`, `building_post_change`, `wage_rate`, `labor_burden` |
+| Scanned forms | `resolve/paf.py`, `llm/` | `personnel_action` |
 | Places | `resolve/names.py`, `resolve/places.py` | `building_alias`, `department`, `customer` |
+| Employees | `resolve/employees.py` | `employee`, `employee_alias`, `employee_assignment` |
 | Exceptions | `resolve/exceptions.py` | `exception` |
 
 `building.contracted_headcount` is day plus night posts under the agreement as
@@ -109,6 +111,21 @@ Names are matched word by word, accepting abbreviations and number words
 (D-014), so there is no list of spellings to maintain. To find a record's
 building, look up `(source, alias)` in `building_alias`, or the department in
 `department`. Revenue and receivables reach a client through `customer`.
+
+Employees work the same way, with the HR roster as the master list. Payroll
+IDs, clock badges and dispatch workers link by ID digits, checked against the
+name (D-021). Approved personnel forms are applied (D-019, D-020), so
+`employee_assignment` says which department and building each person belonged
+to on each day; labor is attributed with it.
+
+### Model calls
+
+Claude is used only where a rule cannot do the job. So far that is reading the
+scanned personnel forms (D-018). Every answer must fit a pydantic schema, and
+is stored in the `llm` schema keyed by task, model, prompt, schema and input
+hash. The raw and core rebuilds never touch it, so a re-run makes no model call
+for anything already read. Without `ANTHROPIC_API_KEY` the run still completes:
+the forms are flagged as unread and the roster is used as it stands.
 
 ## Tests
 
@@ -134,8 +151,11 @@ what was sent and how often.
 | `tests/test_raw_load.py` | Reporting period inference |
 | `tests/test_contracts.py` | Document classification, Schedule B rows, pricing, Exhibit C template, amendments, wage schedule |
 | `tests/test_terms.py` | Amendments applied by effective date, entity matching, template fallback, exceptions raised |
-| `tests/test_names.py` | Abbreviations, number words, first word must match, ambiguity |
-| `tests/test_places.py` | Site codes and names, duplicate codes, departments by elimination, billing customer |
+| `tests/test_names.py` | Abbreviations, number words, first word must match, ambiguity; people's names in every format |
+| `tests/test_places.py` | Site codes and names, duplicate codes, departments from documents or by elimination, billing customer |
+| `tests/test_llm_cache.py` | One model call per distinct question; a new document or prompt is asked again |
+| `tests/test_paf.py` | What is sent for a form, unreadable forms, no API key, department facts from forms |
+| `tests/test_employees.py` | Links by ID and name, unsigned and future forms, transfers and terminations, payroll status, budget |
 
 Test fixtures are synthetic. No client data is committed.
 

@@ -194,19 +194,22 @@ punch under both codes. Dropping either would lose real hours. The inactive
 dispatch site "Meridian One Bldg (OLD - DO NOT USE)" is mapped the same way and
 kept marked inactive, so any old posting still lands on the right building.
 
-### D-016 Department 460 is Bramwell Annex, by elimination
+### D-016 Department 460 is Bramwell Annex, as a personnel form states
 
 **Conflict:** HR (home location `BLD-06`) and the general ledger both use
 department 460, but the finance site list stops at 450 and has no entry for
 Bramwell Annex.
-**Decision:** When exactly one department is missing from the site list and
-exactly one building has no department, they are paired. Confidence 0.7,
-flagged. With more than one left on either side, nothing is paired and each
-is flagged.
-**Why:** It is the only pairing consistent with every other department.
-Checked independently: all 487 clock punches of department 460 employees are
-at Bramwell Annex codes. The employee step will make that check part of the
-run.
+**Decision:** A department missing from the site list takes its building from
+another document that writes both out. Brian Walker's transfer form reads "To:
+BLD-06 (Bramwell Annex), Night, Dept 460", so 460 is Bramwell Annex (0.95,
+flagged). Only when no document says, and exactly one department and one
+building are left over, are they paired by elimination (0.7, flagged). With
+more than one left on either side, nothing is paired and each is flagged.
+**Why:** A form is the client's own statement of the mapping. It counts even
+though that form was not approved (D-019): the approval governs the transfer,
+not the description of the buildings. Elimination, the earlier rule, gives the
+same answer, and so do the clock punches: all 487 punches of department 460
+employees are at Bramwell Annex codes.
 
 ### D-017 Corlett's billing customer is NFS 2207, not NBS C-1004
 
@@ -221,3 +224,78 @@ record, 0.8 for the duplicate).
 **Why:** Revenue and AR must follow where the money is actually billed, and
 that agrees with the contract. Keeping C-1004 attached to the client means it
 could never split Corlett's figures if it were used later.
+
+## Employees
+
+### D-018 Scanned forms are read by Claude, once per file
+
+**Ambiguity:** The four Personnel Action Forms are scans with no text layer.
+**Decision:** Each form is sent to Claude (the model set by `ANTHROPIC_MODEL`)
+as a PDF, with a schema it must answer in: action ticked, each field, and every
+row of the approval table, empty cells as null. The model only transcribes.
+Whether a form takes effect and what it changes is decided by code (D-019). The
+answer is stored in the `llm` schema, keyed by the task, model, prompt, schema
+and the file's hash, so a re-run makes no model call unless one of those
+changes. A form that cannot be read is flagged at 0.0 and the roster is used
+as it stands; without an API key the run still completes.
+**Why:** No rule can read a scan. Keeping the model to transcription keeps the
+decisions testable and repeatable. The cache keeps runs cheap (the four forms
+cost about US$0.05 once) and makes every rebuild use the same reading.
+
+### D-019 A form takes effect only when every approval is signed
+
+**Source:** The form itself: "A form takes effect only when all three
+approvals are signed."
+**Decision:** A form is applied only when every row of its approval table has
+both a signature and a date, and its effective date is within the period.
+Brian Walker's transfer to Bramwell Annex (effective 2026-10-26) is signed by
+Human Resources only, so it is not applied and is flagged at 1.0. He stays in
+department 450, which his punches at Bramwell House after that date confirm.
+**Why:** It is the client's own rule, printed on the form. The remark "Pending
+ops review" agrees.
+
+### D-020 An approved transfer the roster does not show is applied
+
+**Conflict:** Mimoza Leka's transfer from Meridian Plaza (430) to Meridian One
+(420), effective 2026-10-19, is fully approved. The roster still shows 430.
+**Decision:** Her assignment is 430 until 2026-10-18 and 420 from 2026-10-19.
+Hours and cost are attributed by these dated assignments. Flagged at 1.0.
+**Why:** The approved form is the later and more authoritative record. Her
+punches agree: from 2026-10-19 she clocks in at Meridian One (`S-102`).
+
+### D-021 Records are linked to the roster by ID, then by name
+
+**Decision:** The HR roster is the master list. Payroll IDs, clock badges and
+dispatch's `hr_employee_no` link when their digits equal the HR ID's digits
+(leading zeros and prefixes ignored: `E10044`, `10044`, `0010044`) and the name
+agrees, allowing a last initial ("Brian W."). An ID that matches nobody is
+retried by name, and a unique match is linked and flagged at 0.8. Dispatch
+worker W-3190, Miguel Martinez, carries `E10075`, which does not exist; the only
+Miguel Martinez is `E10057`, so it is linked to him. An ID whose name disagrees
+is linked and flagged at 0.5. A name that fits several employees is not linked.
+**Why:** IDs are the strongest link, but each system typed its own, and a
+transposed digit happens. Checking the name catches a wrong ID; the name alone
+is used only when it is unambiguous.
+
+### D-022 The labor budget is a plan, not a record
+
+**Conflict:** The FY26 labor budget still lists Jennifer Moore (terminated
+2026-10-09), puts Mimoza Leka at Meridian Plaza (transferred, D-020) and David
+Greene at Meridian Plaza as permanent (he is a temporary float employee).
+**Decision:** Budget lines are linked to employees for comparison only (two
+Maria Gonzalez are told apart by building). Where the budget disagrees with
+the records, the records are used and the line is flagged at 0.9.
+**Why:** Actual staffing, hours and cost must come from HR, the clock and
+payroll. The budget shows what was planned, which is useful next to actuals
+but never overrides them.
+
+### D-023 Payroll status is checked against HR
+
+**Finding:** Wilfredo Gonzalez (hired 2026-10-26, approved new-hire form) is
+ACTIVE in HR but `PENDING_SETUP` in payroll; the form says activation waits on
+union registration.
+**Decision:** HR status is used, and the difference is flagged at 0.9. The
+payroll writer will not post absences for an employee whose payroll record is
+not active, and will send them to the review queue instead.
+**Why:** An absence posted against a record payroll cannot process would be
+rejected later, after the `202` (D-004).
