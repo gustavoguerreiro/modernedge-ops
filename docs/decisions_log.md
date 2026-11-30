@@ -374,3 +374,33 @@ and burden accounts with the ledger amount and no rebuilt figure, rather than
 a figure that would not be exact.
 **Why:** A partial rebuild that "nearly ties" would hide real differences.
 Part B feeds its decisions back here (brief, item 8).
+
+## Building view
+
+### D-029 What the building view counts
+
+**Ambiguity:** The brief asks, for each building and shift, who is assigned,
+punched in, out and why, and covering, against contracted headcount, but does
+not define each term.
+**Decision:**
+- *Assigned*: permanent staff whose dated assignment (D-020) is that building
+  and shift, and who are employed that day. Floaters and temps have no
+  building of their own and appear only when covering.
+- *Contracted posts*: the shift's posts under the agreement as amended on that
+  day.
+- *Present*: assigned or covering people with punches for the shift.
+  *Open posts* are contracted posts minus present, never below zero.
+- *Out and why*: assigned with no punches. The reason is the dispatch posting
+  that replaced them when there is one; call-outs from reception and the chat
+  are added with Part B. With no record at all the view says so.
+- *Unscheduled*: punches at the building by someone neither assigned nor
+  covering, e.g. Jennifer Moore's badge after her termination (D-025). They are
+  shown, never hidden, and do not fill a post.
+- *Live*: given a moment, someone clocked in and not out is on site, someone
+  not in before the shift starts has not arrived, and after the start they are
+  absent. Without a moment, the whole shift is shown as worked or absent.
+**Why:** Each term follows the KPI definitions and the resolved records, so
+the view and the KPI panel count the same people. It also shows what a
+roster-only view hides: Meridian One's night shift has 9 posts but only 8
+assigned until Mimoza Leka's transfer (whose form says "to fill open night
+post") takes effect on 2026-10-19.

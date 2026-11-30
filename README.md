@@ -20,7 +20,9 @@ export ANTHROPIC_API_KEY=...   # or put it in a .env file
 docker compose up --build
 ```
 
-Outputs are written to `./output`. Requires Docker Compose v2.24 or later.
+Outputs are written to `./output`. The interface is at
+http://localhost:3000 and the API at http://localhost:8000/docs. Requires
+Docker Compose v2.24 or later.
 
 ## Configuration
 
@@ -146,6 +148,27 @@ hash. The raw and core rebuilds never touch it, so a re-run makes no model call
 for anything already read. Without `ANTHROPIC_API_KEY` the run still completes:
 the forms are flagged as unread and the roster is used as it stands.
 
+### Building view (A2)
+
+For each building and shift: who is assigned, who punched in and out, who is
+out and why, who is covering, against the contracted posts (D-029). Pick a
+moment ("Live at") to see who is on site at that time. Each person shows the
+record behind them: the punch's file and row, the dispatch posting, and the
+personnel form when their assignment comes from one.
+
+| Piece | Code |
+|---|---|
+| View logic, pure and tested | `backend/app/views/building.py` |
+| API: `/api/period`, `/api/buildings`, `/api/buildings/{name}` | `backend/app/views/routes.py` |
+| Page | `frontend/src/pages/BuildingView.tsx` |
+
+The interface is React and TypeScript, built by Vite and served by nginx,
+which forwards `/api` to the backend. For development with hot reload:
+
+```bash
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+
 ### Outputs
 
 ```bash
@@ -188,6 +211,7 @@ what was sent and how often.
 | `tests/test_attendance.py` | Both clock layouts, after-midnight and back-to-back shifts, missing punches, punches after termination |
 | `tests/test_coverage.py` | Replaying posting history, absent employee by building, coverage confirmed by the clock |
 | `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, explained and unexplained differences |
+| `tests/test_building_view.py` | Posts in force, out and why, covering, unscheduled badges, live status, weekends |
 
 Test fixtures are synthetic. No client data is committed.
 
