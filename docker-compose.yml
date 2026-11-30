@@ -69,3 +69,12 @@ services:
       # this mapping to reach the client systems' ports on the host.
       - "host.docker.internal:host-gateway"
     ports: ["8000:8000"]
+
+  # ---------------------------------------------------------------------------
+  # The interface: React app built into static files and served by nginx,
+  # which forwards /api to the backend. Open http://localhost:3000.
+  # ---------------------------------------------------------------------------
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["3000:80"]
