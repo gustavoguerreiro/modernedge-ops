@@ -259,3 +259,43 @@ export const reviewApi = {
   decide: (decision: ReviewDecision) => post<DecisionResult>("/api/review", decision),
   audit: (limit = 100) => get<AuditRow[]>(`/api/payroll/audit?limit=${limit}`),
 };
+
+// --- Chatbot (A4) ---------------------------------------------------------------
+
+// A query the chatbot ran, and how many rows it returned.
+export interface ChatQuery {
+  ref: string; // Q1, Q2, ...
+  kind: "query";
+  table: string;
+  query: Record<string, unknown>;
+  row_count: number;
+  truncated: boolean;
+}
+
+// A record the answer relies on: its table, the columns that identify it,
+// and the whole row (with its source_ref / source_file where it has one).
+export interface ChatRecord {
+  ref: string; // R1, R2, ...
+  kind: "record";
+  table: string;
+  key: Record<string, unknown>;
+  row: Record<string, unknown>;
+}
+
+export interface ChatReply {
+  answer: string;
+  answered: boolean; // false: the data cannot answer the question
+  cited: boolean; // the answer links at least one record or query
+  sources: (ChatRecord | ChatQuery)[];
+  queries: ChatQuery[];
+  usage: Record<string, number>;
+}
+
+export interface ChatTurn {
+  question: string;
+  answer: string;
+}
+
+export const chatApi = {
+  ask: (question: string, history: ChatTurn[]) => post<ChatReply>("/api/chat", { question, history }),
+};
