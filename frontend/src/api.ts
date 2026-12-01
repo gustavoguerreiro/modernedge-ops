@@ -35,6 +35,9 @@ export interface Person {
   fill_type?: string | null;
   covering_for?: string | null;
   assignment_source?: string | null; // hr_roster or the personnel form applied
+  absence_ref?: string | null; // the call-out message: reception_log row or chat timestamp
+  absence_code?: string | null; // payroll code decided for it
+  absence_decision?: "WRITE" | "HOLD" | null;
 }
 
 export interface UnfilledPosting {

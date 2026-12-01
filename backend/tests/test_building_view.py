@@ -32,9 +32,10 @@ CALLOUT = {"posting_id": "P-1", "building_name": "Tower A", "shift_date": MON, "
            "covering_employee_id": "E3", "fill_type": "OT"}
 
 
-def view(attendance=(), coverage=(), day=MON, at=None, changes=()):
+def view(attendance=(), coverage=(), day=MON, at=None, changes=(), absences=()):
     return building_shift(TOWER, day, "NIGHT", changes=list(changes), employees=EMPLOYEES,
-                          assignments=ASSIGNMENTS, attendance=list(attendance), coverage=list(coverage), at=at)
+                          assignments=ASSIGNMENTS, attendance=list(attendance), coverage=list(coverage),
+                          absences=list(absences), at=at)
 
 
 def by_name(result):
@@ -87,3 +88,40 @@ def test_live_status_at_a_moment():
 def test_weekend_has_no_scheduled_shift_and_no_open_posts():
     result = view(day=SAT)
     assert result["scheduled"] is False and result["summary"]["open_posts"] == 0
+
+
+# --- the call-outs decided in Part B (B8) --------------------------------------------------
+
+def absence(employee_id="E2", decision="WRITE", code="SKP", shift="NIGHT", hold=None):
+    return {"employee_id": employee_id, "shift_date": MON, "shift": shift, "source": "reception_log",
+            "source_ref": "12", "reason": "SICK", "notice_hours": 7.25, "code": code, "decision": decision,
+            "hold_reason": hold}
+
+
+def test_absent_employee_shows_the_call_out_its_code_and_the_posting():
+    people = by_name(view([worked("E1"), worked("E3")], [CALLOUT], absences=[absence()]))
+    rui = people["Rui Costa"]
+    assert rui["why"] == "Called out sick, 7.2h notice; coded SKP; Callout (dispatch P-1)"
+    assert (rui["absence_ref"], rui["absence_code"], rui["absence_decision"]) == ("reception_log 12", "SKP", "WRITE")
+
+
+def test_a_held_call_out_says_why_it_is_held():
+    people = by_name(view([worked("E1")], absences=[absence(decision="HOLD", hold="payroll record is PENDING_SETUP")]))
+    assert people["Rui Costa"]["why"].endswith("held for review: payroll record is PENDING_SETUP")
+
+
+def test_a_call_out_with_an_unknown_shift_still_explains_the_absence():
+    people = by_name(view([worked("E1")], absences=[absence(shift=None)]))
+    assert people["Rui Costa"]["why"].startswith("Called out sick")
+
+
+def test_a_call_out_on_another_shift_is_not_this_absence():
+    people = by_name(view([worked("E1")], absences=[absence(shift="DAY")]))
+    assert people["Rui Costa"]["why"] == "No punches, and no call-out or posting on record"
+
+
+def test_someone_who_called_out_but_punched_in_is_worked_with_a_note():
+    people = by_name(view([worked("E1"), worked("E2")], absences=[absence()]))
+    assert people["Rui Costa"]["status"] == "WORKED"
+    assert people["Rui Costa"]["why"].startswith("Call-out on record (") and people["Rui Costa"]["why"].endswith(
+        "but punched in")

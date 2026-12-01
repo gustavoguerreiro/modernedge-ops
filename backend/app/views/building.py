@@ -17,9 +17,12 @@ Rules, from the KPI definitions and the resolved data:
     have no building of their own; they appear only when they cover.
   * Contracted posts: the shift's posts under the agreement as amended on
     that day.
-  * Out and why: an assigned employee with no punches. The reason is the
-    dispatch posting that replaced them (call-out or vacation) when there is
-    one. Call-outs from reception and the managers' chat are added in Part B.
+  * Out and why: an assigned employee with no punches. The reason is their
+    call-out as decided in Part B (core.absence: why they were out, the
+    notice, the payroll code or why it is held for review), then the
+    dispatch posting that replaced them (call-out or vacation). Someone with
+    a call-out on record who punched in anyway is shown as worked, with the
+    call-out noted.
   * Covering: filled postings for this building and shift, with the
     coverer's punches.
   * Unscheduled: punches here by someone neither assigned nor covering, such
@@ -79,6 +82,16 @@ def _on(assignment: dict, day: dt.date) -> bool:
         (assignment["end_date"] is None or day <= assignment["end_date"])
 
 
+def absence_why(absence: dict) -> str:
+    """An absence as decided from the call-outs: "Called out sick, 7.5h
+    notice; coded SKP" or "...; held for review: <reason>"."""
+    reason = (absence["reason"] or "reason not given").replace("_", " ").lower()
+    notice = "" if absence["notice_hours"] is None else f", {round(absence['notice_hours'], 1):g}h notice"
+    outcome = (f"coded {absence['code']}" if absence["decision"] == "WRITE"
+               else f"held for review: {absence['hold_reason']}")
+    return f"Called out {reason}{notice}; {outcome}"
+
+
 def _person(emp: dict, role: str, worked: dict | None, status: str, **extra) -> dict:
     return {"employee_id": emp["employee_id"], "name": emp["full_name"], "job_class": emp["job_class"],
             "role": role, "status": status,
@@ -89,9 +102,10 @@ def _person(emp: dict, role: str, worked: dict | None, status: str, **extra) -> 
 
 def building_shift(building: dict, day: dt.date, shift: str, *, changes: list[dict],
                    employees: dict[str, dict], assignments: list[dict], attendance: list[dict],
-                   coverage: list[dict], at: dt.datetime | None = None) -> dict:
-    """The view of one building for one shift. `attendance` and `coverage` may
-    hold other buildings and days; only the matching rows are used."""
+                   coverage: list[dict], absences: list[dict] = (), at: dt.datetime | None = None) -> dict:
+    """The view of one building for one shift. `attendance`, `coverage` and
+    `absences` (core.absence) may hold other buildings and days; only the
+    matching rows are used."""
     name = building["building_name"]
     day_posts, night_posts = posts_on(building, changes, day)
     contracted = day_posts if shift == "DAY" else night_posts
@@ -102,6 +116,9 @@ def building_shift(building: dict, day: dt.date, shift: str, *, changes: list[di
     postings = [c for c in coverage if c["building_name"] == name and c["shift_date"] == day
                 and c["shift"] == shift and c["status"] != "CANCELLED"]
     replaced = {c["absent_employee_id"]: c for c in postings if c["absent_employee_id"]}
+    # One absence per employee and date (D-038); its shift may be unknown.
+    called_out = {a["employee_id"]: a for a in absences
+                  if a["employee_id"] and a["shift_date"] == day and a["shift"] in (shift, None)}
 
     people = []
     assigned_ids = set()
@@ -114,13 +131,21 @@ def building_shift(building: dict, day: dt.date, shift: str, *, changes: list[di
         here = here if here and here["building_name"] == name else None
         status = presence(here, day, shift, at)
         posting = replaced.get(emp["employee_id"])
+        absence = called_out.get(emp["employee_id"])
         why = None
         if status == "ABSENT":
-            why = (f"{posting['reason'].title()} (dispatch {posting['posting_id']})" if posting
-                   else "No punches, and no call-out or posting on record")
+            reasons = [absence_why(absence)] if absence else []
+            if posting:
+                reasons.append(f"{posting['reason'].title()} (dispatch {posting['posting_id']})")
+            why = "; ".join(reasons) or "No punches, and no call-out or posting on record"
+        elif absence:
+            why = f"Call-out on record ({absence_why(absence)}), but punched in"
         people.append(_person(emp, "ASSIGNED", here, status, why=why,
                               assignment_source=a["source"],
-                              posting_id=posting["posting_id"] if posting else None))
+                              posting_id=posting["posting_id"] if posting else None,
+                              absence_ref=f"{absence['source']} {absence['source_ref']}" if absence else None,
+                              absence_code=absence["code"] if absence else None,
+                              absence_decision=absence["decision"] if absence else None))
 
     covering_ids = set()
     for posting in postings:

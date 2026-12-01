@@ -180,6 +180,7 @@ function Detail({ view }: { view: BuildingShift }) {
               <td className="small source">
                 {p.punch_ref && <div>punch {p.punch_ref}</div>}
                 {p.posting_id && <div>dispatch {p.posting_id}</div>}
+                {p.absence_ref && <div>call-out {p.absence_ref}</div>}
                 {p.assignment_source && p.assignment_source !== "hr_roster" && (
                   <div>assignment {p.assignment_source}</div>
                 )}

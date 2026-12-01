@@ -28,7 +28,7 @@ def _rows(conn: Connection, query) -> list[dict]:
 
 def _load(conn: Connection, day: dt.date) -> dict:
     """The core rows a building view needs for one day."""
-    att, cov = core.attendance.c, core.coverage.c
+    att, cov, ab = core.attendance.c, core.coverage.c, core.absence.c
     return {
         "buildings": _rows(conn, select(core.building).order_by(core.building.c.building_name)),
         "changes": _rows(conn, select(core.building_post_change)),
@@ -36,6 +36,7 @@ def _load(conn: Connection, day: dt.date) -> dict:
         "assignments": _rows(conn, select(core.employee_assignment)),
         "attendance": _rows(conn, select(core.attendance).where(att.shift_date == day)),
         "coverage": _rows(conn, select(core.coverage).where(cov.shift_date == day)),
+        "absences": _rows(conn, select(core.absence).where(ab.shift_date == day)),
     }
 
 
