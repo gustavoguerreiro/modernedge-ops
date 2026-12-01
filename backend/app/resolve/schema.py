@@ -295,6 +295,19 @@ coverage_billing = Table(
     Column("match_method", Text),                     # REFERENCE, DATE_SHIFT, ..._NAME, ..._AMOUNT
 )
 
+# One coverage backup note per billable coverage shift (Part B7), written to
+# output/backup_notes/<posting_id>.txt in the template the client requires.
+backup_note = Table(
+    "backup_note", metadata,
+    Column("posting_id", Text, primary_key=True),
+    Column("client_name", Text),
+    Column("building_name", Text, nullable=False),
+    Column("shift_date", Date, nullable=False),
+    Column("template", Text, nullable=False),         # A (full detail) or B (no names)
+    Column("missing", Text),                          # values written "Not recorded", if any
+    Column("text", Text, nullable=False),             # the note, exactly as written to the file
+)
+
 # KPIs by building: output/kpis_by_building.csv, column for column.
 kpi_building = Table(
     "kpi_building", metadata,

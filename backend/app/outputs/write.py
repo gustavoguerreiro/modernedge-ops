@@ -3,7 +3,8 @@
     python -m app.outputs.write
 
 Each file is written to a temporary name and then renamed, so a reader never
-sees half a file, and a failed run leaves the previous file in place.
+sees half a file, and a failed run leaves the previous file in place. The
+backup notes are written the same way, as a whole folder.
 """
 
 from __future__ import annotations
@@ -77,6 +78,23 @@ def _cell(value) -> str:
     return "" if value is None else str(value)
 
 
+def write_backup_notes(engine: Engine, folder: Path) -> int:
+    """One <posting_id>.txt per billable coverage shift (core.backup_note).
+    The folder is rebuilt whole, so a note from an earlier run whose posting is
+    no longer billable does not linger."""
+    with engine.connect() as conn:
+        notes = conn.execute(select(core.backup_note.c.posting_id, core.backup_note.c.text)
+                             .order_by(core.backup_note.c.posting_id)).all()
+    temporary = folder.with_name(folder.name + ".tmp")
+    shutil.rmtree(temporary, ignore_errors=True)
+    temporary.mkdir(parents=True)
+    for posting_id, text in notes:   # ids were checked as safe file names in the build
+        (temporary / f"{posting_id}.txt").write_text(text, encoding="utf-8", newline="\n")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.replace(temporary, folder)
+    return len(notes)
+
+
 def kpis(engine: Engine) -> list[dict]:
     with engine.connect() as conn:
         result = conn.execute(select(core.kpi_building).order_by(core.kpi_building.c.building))
@@ -102,6 +120,8 @@ def write_outputs(engine: Engine, output_dir: Path) -> None:
     for name, columns, rows in files:
         write_csv(output_dir / name, columns, rows)
         logger.info("wrote %s (%d rows)", output_dir / name, len(rows))
+    notes = write_backup_notes(engine, output_dir / "backup_notes")
+    logger.info("wrote %s (%d notes)", output_dir / "backup_notes", notes)
     if DECISIONS_LOG.exists():
         shutil.copyfile(DECISIONS_LOG, output_dir / "decisions_log.md")
         logger.info("wrote %s", output_dir / "decisions_log.md")

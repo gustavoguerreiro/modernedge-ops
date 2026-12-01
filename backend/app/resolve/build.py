@@ -15,7 +15,8 @@ Resolution steps run in order, each adding rows and exceptions:
   7. coverage        dispatch postings: who was out, who covered
   8. labor tie-out   the ledger's labor cost rebuilt from the records
   9. call-outs       messages read by Claude, coded by Article 14 (app/callouts)
- 10. metrics         coverage billing, KPIs by building, AR aging (app/metrics)
+ 10. metrics         coverage billing, backup notes, KPIs by building, AR aging
+                     (app/metrics)
   (further steps are added as the layer grows)
 """
 
@@ -36,6 +37,7 @@ from app.callouts.decide import Report, decide
 from app.callouts.extract import Message, extract_callouts
 from app.llm.client import ExtractionUnavailable
 from app.metrics.ar import age_receivables
+from app.metrics.backup_notes import backup_notes
 from app.metrics.billing import bill_coverage
 from app.metrics.kpis import compute_kpis
 from app.resolve.attendance import Punch, build_attendance
@@ -349,13 +351,17 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
     rows.update(callout_rows)
     flags.extend(callout_flags)
 
-    # Metrics (app/metrics): billing of coverage, KPIs, AR aging.
+    # Metrics (app/metrics): billing of coverage, its backup notes, KPIs, AR aging.
     line_building = {a["alias"]: a["building_name"]
                      for a in rows[core.building_alias] if a["source"] == "finance"}
     billing_rows, billing_flags = bill_coverage(rows[core.coverage], rows[core.building], employees, rates,
                                                 invoice_lines, line_building)
     rows.update(billing_rows)
     flags.extend(billing_flags)
+    note_rows, note_flags = backup_notes(rows[core.coverage_billing], rows[core.coverage], rows[core.building],
+                                         rows[core.client], employees, rows[core.attendance])
+    rows.update(note_rows)
+    flags.extend(note_flags)
     kpi_rows, kpi_flags = compute_kpis(
         buildings=rows[core.building], employees=employees, assignments=rows[core.employee_assignment],
         coverage=rows[core.coverage], billing=rows[core.coverage_billing], rates=rates,
