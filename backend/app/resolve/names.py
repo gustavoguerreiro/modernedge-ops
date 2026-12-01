@@ -154,14 +154,19 @@ def person_name(text: str) -> PersonName | None:
     return PersonName(_clean(first), "".join(_clean(w) for w in rest))
 
 
+def _initial_of(x: str, y: str) -> bool:
+    """One is a single letter that starts the other: "W" and "WALKER"."""
+    shorter, longer = sorted((x, y), key=len)
+    return len(shorter) == 1 and longer.startswith(shorter)
+
+
 def same_person(a: PersonName, b: PersonName) -> str | None:
-    """How two names agree: "FULL", "INITIAL" (one gives only the last
-    initial, "Miguel G."), or None."""
-    if a.first != b.first or not a.last or not b.last:
+    """How two names agree: "FULL", "INITIAL" (one gives only an initial,
+    "Miguel G." or "F. Berisha"), or None."""
+    if not (a.first and b.first and a.last and b.last):
         return None
-    if a.last == b.last:
-        return "FULL"
-    shorter, longer = sorted((a.last, b.last), key=len)
-    if len(shorter) == 1 and longer.startswith(shorter):
-        return "INITIAL"
-    return None
+    first = a.first == b.first or _initial_of(a.first, b.first)
+    last = a.last == b.last or _initial_of(a.last, b.last)
+    if not (first and last):
+        return None
+    return "FULL" if a.first == b.first and a.last == b.last else "INITIAL"

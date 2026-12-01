@@ -75,3 +75,8 @@ def test_same_person_full_or_by_initial():
     assert same_person(walker, person_name("Brian W.")) == "INITIAL"
     assert same_person(walker, person_name("Brian M.")) is None
     assert same_person(walker, person_name("Bryan Walker")) is None
+
+
+def test_a_first_initial_also_counts():
+    assert same_person(person_name("F. Berisha"), person_name("BERISHA, FATMIRE")) == "INITIAL"
+    assert same_person(person_name("F. Berisha"), person_name("BERISHA, TEUTA")) is None
