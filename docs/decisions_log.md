@@ -573,3 +573,77 @@ personal days, and including held absences (the shift was lost even while its
 code waits). Planned vacation is not in either source, and is not counted.
 **Result:** Call-out rates from 0.0181 (Meridian Plaza) to 0.0758 (Bramwell
 Annex).
+
+## Payroll writes (Part B)
+
+### D-042 Payroll is reconciled, not appended to
+
+**Decision:** Before writing, the writer reads every submission payroll holds.
+For each payroll employee and date it makes payroll hold exactly the decided
+absence: nothing live, it POSTs; the same code, it keeps the first copy and
+voids any extra; another code, it voids that and POSTs the decided one. It
+never touches a held absence, or a date it has no decision for: it flags them.
+A POST answered with 503 or a dropped connection is looked up (by employee
+and date) before it is sent again, at most three times; payroll is read again
+after writing, and a copy that only appears then is voided.
+**Why:** Payroll does not deduplicate and often stores a POST it answered with
+503 (D-003). Deciding from what payroll holds, not from what we remember
+sending, means a second run sends nothing, a crashed run is completed by the
+next, and a reset payroll or a lost database cannot cause a duplicate.
+**Result:** On the October data, 50 absences written, 2 held. In one run from
+a reset payroll, five POSTs were answered with 503: three had been stored and
+were found, two had not and were sent again. 52 POSTs, 50 submissions, no
+duplicate. A second run sent nothing.
+
+### D-043 Payroll keeps only 40 characters of a note
+
+**Finding:** A note longer than 40 characters is cut, without an error.
+**Decision:** The note is kept under 40 characters ("Call-out received
+10/02 08:51 (log 2)"), and no part of the system relies on it: an absence is
+identified in payroll by employee and date, which is also our rule (D-038).
+**Why:** A tag hidden in the note would be cut off, and a cut tag would make
+our own submissions look like someone else's.
+
+### D-044 Every absence is written as one full shift
+
+**Decision:** `hours` is 8, the paid length of a shift (D-024), for every
+code, paid or unpaid.
+**Why:** Each absence is one missed scheduled shift. Whether the hours are paid
+is what the code says, not the hours.
+
+### D-045 The final status is read back
+
+**Decision:** After writing, payroll is read every two seconds until no
+submission of the run is still `RECEIVED`, for at most `PAYROLL_POLL_SECONDS`
+(120). `final_status` in `payroll_submissions.csv` is what payroll reports
+then. A `REJECTED` submission is listed in `exceptions.csv` with payroll's
+reason and is not sent again; one still `RECEIVED` is listed too, and the next
+run reads it.
+**Why:** A `202` only means received (D-004). Processing took about 3 seconds
+when probed.
+
+### D-046 Dry run, audit log and a single writer
+
+**Decision:** With `PAYROLL_DRY_RUN=true` the writer reads payroll and logs
+each POST and void it would make (`DRY_RUN_POST`, `DRY_RUN_VOID`), and sends
+nothing; the CSV is written as a preview, its reasons starting "dry run, not
+sent". Every request is logged in `payroll.audit_log` before it is sent, and
+payroll's answer after, each row committed at once. The `payroll` schema is
+never dropped by the rebuilds. A Postgres advisory lock lets only one writer
+run at a time.
+**Why:** Payroll is the client's system of record: every change to it must be
+traceable to a run and a reason, even when the run crashes halfway.
+
+### D-047 The review queue
+
+**Decision:** Every absence held by the rules (D-040) is in the queue with the
+message as written, where it came from, and the reason. A reviewer either
+writes it with a payroll code or dismisses it, and must say why. The decision
+is kept in `payroll.review` and applied at once by the same writer, for that
+absence alone; every later run applies it again. Absences the rules decided to
+write cannot be changed from the queue. If a reviewer dismisses an absence
+already written, it is left in payroll and flagged: voiding is left to a
+person.
+**Why:** The queue is for what the rules cannot decide. Reusing the writer
+keeps the same checks, retries and audit for a reviewer's write as for any
+other.

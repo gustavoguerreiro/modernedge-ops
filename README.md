@@ -21,14 +21,15 @@ docker compose up --build
 ```
 
 `docker compose up` first runs the **pipeline** service once
-(`backend/app/pipeline.py`): it loads every source, builds the resolved data
-and writes the output files into `./output`, then exits. The API and the
+(`backend/app/pipeline.py`): it loads every source, builds the resolved data,
+writes the decided absences to payroll and writes the output files into
+`./output`, then exits. The API and the
 interface start only after it succeeds. A fresh run takes about 75 seconds,
 most of it reading the client systems' APIs.
 
 | Where | What |
 |---|---|
-| `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `exceptions.csv`, `decisions_log.md` |
+| `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`, `exceptions.csv`, `decisions_log.md` |
 | http://localhost:3000 | The interface |
 | http://localhost:8000/docs | The API, with interactive documentation |
 | `localhost:5432` | Postgres (database, user and password `modernedge`) |
@@ -38,6 +39,7 @@ To run one step again while working on it:
 ```bash
 docker compose run --rm pipeline python -m app.raw.load        # sources -> raw
 docker compose run --rm pipeline python -m app.resolve.build   # raw -> core
+docker compose run --rm pipeline python -m app.payroll.store   # core -> payroll API
 docker compose run --rm pipeline python -m app.outputs.write   # core -> ./output
 ```
 
@@ -62,7 +64,8 @@ is missing everywhere, the backend stops at startup and names it.
 | `DATA_DIR` | Folder holding the client files (default `./data`), mounted read-only |
 | `PAYROLL_URL`, `DISPATCH_URL`, `FINANCE_URL` | Base URLs of the client systems |
 | `ANTHROPIC_API_KEY` | Model provider key, for call-out extraction and the chatbot |
-| `PAYROLL_DRY_RUN` | `true` computes payroll decisions without writing them |
+| `PAYROLL_DRY_RUN` | `true` computes and logs what would be sent to payroll, and sends nothing |
+| `PAYROLL_POLL_SECONDS` | How long to wait after writing for payroll to process the submissions (default 120) |
 
 The full list, with comments, is in `.env.example`.
 
@@ -75,7 +78,8 @@ before it.
 |---|---|---|---|
 | Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
 | Resolved | `core` | One record per employee, building, department and client; attendance, coverage, labor tie-out; exceptions | Built (call-outs added in Part B) |
-| Outputs | files in `./output` | `exceptions.csv`, `kpis_by_building.csv`, `ar_aging.csv`; payroll submissions and backup notes to come | In progress |
+| Payroll | `payroll` | Audit log of every payroll request, the latest run's outcomes, reviewers' decisions. Never dropped | Built |
+| Outputs | files in `./output` | `exceptions.csv`, `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`; backup notes to come | In progress |
 
 ### Raw layer
 
@@ -216,11 +220,44 @@ absence, or is recognised as something else (`backend/app/callouts/`):
 | When it was received, which dates and shift, which employee | Rules | `callouts/decide.py` |
 | Duplicates: one absence per employee per date | Rules | `callouts/decide.py` |
 | Payroll code under Article 14 (eligibility, notice, balance) | Rules | `callouts/decide.py` |
-| Write to payroll, or hold for review with the reason | Rules | `callouts/decide.py` (decision), Part B6 (writing) |
+| Write to payroll, or hold for review with the reason | Rules | `callouts/decide.py` (decision), `payroll/` (writing) |
 
 Results land in `core.callout_message` (every message and what it was) and
 `core.absence` (every absence, its code, notice, decision and reason). The
 call-out shifts of the KPIs are counted from them (D-041).
+
+### Payroll writes and the review queue (B6)
+
+Payroll does not deduplicate, often stores a POST it answered with 503, and
+only says "received" at first (D-003, D-004). So the writer
+(`backend/app/payroll/writer.py`) reconciles instead of appending: it reads
+what payroll holds, and per payroll employee and date makes it hold exactly
+the decided absence (D-042):
+
+| Payroll holds | The writer |
+|---|---|
+| Nothing live | POSTs it |
+| The same code | Keeps it; voids any extra copy |
+| Another code | Voids it, then POSTs the decided code |
+| Anything, for a held absence | Leaves it, and flags it for the reviewer |
+
+A POST answered with 503 or a dropped connection is looked up before it is
+sent again. After writing, payroll is read until its batch has run, so each
+submission's final status (`POSTED`, `REJECTED`) is the one reported (D-045).
+Running it again sends nothing. Every request is logged in `payroll.audit_log`
+before it is sent, with payroll's answer after (D-046).
+
+| Piece | Where |
+|---|---|
+| Writer (reconcile, retries, final status) | `payroll/writer.py` |
+| Audit log, outcomes, reviews, the pipeline step | `payroll/store.py` |
+| Review queue API: `/api/review` (GET, POST), `/api/payroll/audit` | `views/review_routes.py` |
+| Review queue page | `frontend/src/pages/ReviewQueue.tsx` |
+
+The review queue lists every absence held by the rules, with the message as
+written and the reason it was held. A reviewer writes it with a code or
+dismisses it, and must say why; the decision is kept and applied by every
+later run (D-047). Dry run: `PAYROLL_DRY_RUN=true docker compose up`.
 
 ### Outputs
 
@@ -233,6 +270,7 @@ docker compose exec backend python -m app.outputs.write
 | `output/exceptions.csv` | `core.exception`: every record flagged by any step, with the action taken and a confidence (D-013) |
 | `output/kpis_by_building.csv` | `core.kpi_building`, one row per building in the agreement's spelling |
 | `output/ar_aging.csv` | `core.ar_open_item`, summed by bucket |
+| `output/payroll_submissions.csv` | `payroll.submission`: one row per decided absence, written or held, with payroll's final status |
 
 ## Tests
 
@@ -271,6 +309,7 @@ what was sent and how often.
 | `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
 | `tests/test_ar.py` | Buckets, partial payments, credit memos, documents after the as-of date, unplaced payments |
 | `tests/test_callouts.py` | Received time, dates after midnight and by weekday, shared names, every Article 14 code, sick balance in date order, duplicates, holds |
+| `tests/test_payroll_writer.py` | Against a fake payroll: writes once, second run sends nothing, dry run, 503 stored / not stored / stored late, duplicates and wrong codes corrected, refusals, rejections, reviewer decisions |
 
 Test fixtures are synthetic. No client data is committed.
 
