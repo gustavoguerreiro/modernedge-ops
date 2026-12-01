@@ -14,15 +14,18 @@ import os
 import shutil
 from pathlib import Path
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, inspect, select
 
 from app.metrics.ar import aging_totals
 from app.metrics.kpis import COLUMNS as KPI_COLUMNS
+from app.payroll import store as payroll
 from app.resolve import schema as core
 
 logger = logging.getLogger(__name__)
 
 EXCEPTION_COLUMNS = ["source", "record_ref", "issue", "action_taken", "confidence"]
+PAYROLL_COLUMNS = ["source", "source_ref", "employee_id", "date", "code", "decision", "submission_id",
+                   "final_status", "reason"]
 
 
 def write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
@@ -35,11 +38,38 @@ def write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
     os.replace(temporary, path)
 
 
+def _payroll_ran(engine: Engine) -> bool:
+    """Whether the payroll step has run against this database yet."""
+    return inspect(engine).has_table(payroll.submission.name, schema=payroll.SCHEMA)
+
+
+def _payroll_rows(engine: Engine) -> list[dict]:
+    if not _payroll_ran(engine):
+        return []
+    s = payroll.submission.c
+    with engine.connect() as conn:
+        result = conn.execute(select(payroll.submission).order_by(
+            s.date.asc().nulls_last(), s.employee_id.asc().nulls_last(), s.source, s.source_ref))
+        return [dict(row._mapping) for row in result]
+
+
 def exceptions(engine: Engine) -> list[dict]:
-    """Every flag of the last build, in the order it was raised."""
+    """Every flag of the last build, in the order it was raised, then what
+    the last payroll run flagged."""
     with engine.connect() as conn:
         result = conn.execute(select(core.exception).order_by(core.exception.c.id))
-        return [{**row._mapping, "confidence": f"{row.confidence:.2f}"} for row in result]
+        rows = [{**row._mapping, "confidence": f"{row.confidence:.2f}"} for row in result]
+    for sub in _payroll_rows(engine):
+        for issue in sub["issues"]:
+            rows.append({"source": "payroll", "record_ref": f"{sub['source']} {sub['source_ref']}",
+                         "issue": issue["issue"], "action_taken": issue["action_taken"],
+                         "confidence": f"{issue['confidence']:.2f}"})
+    return rows
+
+
+def payroll_submissions(engine: Engine) -> list[dict]:
+    """One row per decided absence, written or held, as the last run left it."""
+    return [{c: _cell(row[c]) for c in PAYROLL_COLUMNS} for row in _payroll_rows(engine)]
 
 
 def _cell(value) -> str:
@@ -67,7 +97,8 @@ DECISIONS_LOG = Path("docs/decisions_log.md")
 def write_outputs(engine: Engine, output_dir: Path) -> None:
     files = [("exceptions.csv", EXCEPTION_COLUMNS, exceptions(engine)),
              ("kpis_by_building.csv", KPI_COLUMNS, kpis(engine)),
-             ("ar_aging.csv", ["bucket", "open_amount"], ar_aging(engine))]
+             ("ar_aging.csv", ["bucket", "open_amount"], ar_aging(engine)),
+             ("payroll_submissions.csv", PAYROLL_COLUMNS, payroll_submissions(engine))]
     for name, columns, rows in files:
         write_csv(output_dir / name, columns, rows)
         logger.info("wrote %s (%d rows)", output_dir / name, len(rows))

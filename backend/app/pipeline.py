@@ -8,7 +8,8 @@ own while working on it:
 
   1. raw load     every file in DATA_DIR and every API, into the raw schema
   2. core build   resolution, tie-out and metrics, into the core schema
-  3. outputs      the files the package README defines, into OUTPUT_DIR
+  3. payroll      decided absences written to the payroll API (app/payroll)
+  4. outputs      the files the package README defines, into OUTPUT_DIR
 
 A failed step stops the run with a non-zero exit, so Compose reports it and
 the previous raw and core data stay as they were (each is replaced in a single
@@ -22,12 +23,14 @@ import logging
 import sys
 
 from app.outputs import write as outputs
+from app.payroll import store as payroll
 from app.raw import load as raw_load
 from app.resolve import build as core_build
 
 logger = logging.getLogger("app.pipeline")
 
-STEPS = (("raw load", raw_load.main), ("core build", core_build.main), ("outputs", outputs.main))
+STEPS = (("raw load", raw_load.main), ("core build", core_build.main), ("payroll", payroll.main),
+         ("outputs", outputs.main))
 
 
 def main() -> int:

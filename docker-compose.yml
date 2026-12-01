@@ -33,6 +33,7 @@ x-backend-common: &backend-common
     DISPATCH_URL: ${DISPATCH_URL:-}
     FINANCE_URL: ${FINANCE_URL:-}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    PAYROLL_DRY_RUN: ${PAYROLL_DRY_RUN:-}    # `PAYROLL_DRY_RUN=true docker compose up`
     # Values that are different inside the container, whatever the env says:
     DATA_DIR: /data              # where the data volume is mounted
     OUTPUT_DIR: /output          # where the output volume is mounted
