@@ -720,3 +720,36 @@ is unknown still explains that day. Someone with a call-out on record who
 punched in anyway is shown as worked, with the call-out noted.
 **Why:** The view is for operations, so it states the reason; the backup
 notes, which go to clients, never do (D-049).
+
+## Chatbot (A4)
+
+### D-053 The chatbot reads through structured queries, not SQL
+
+**Decision:** The model has one way to read data: a query tool that takes a
+table from a fixed list (the core tables, payroll's outcomes, the call-out log
+and chat as written), columns, filters, and optional group-by with counts,
+sums, averages, minimums or maximums. Names are checked against the table
+definitions and values are bound as parameters of the column's type. Queries
+run in a read-only transaction, with a 5 second timeout and at most 200 rows.
+Record queries always return the record's key and its source columns.
+**Why:** The brief asks for answers "from the data only". A model writing SQL
+could read anything the database user can, and a mistake would be hard to
+spot. This tool covers lookups, counts and totals, which is what the
+questions need; the KPI figures are already computed in `core.kpi_building`,
+and the model is told to read them there rather than recompute them.
+
+### D-054 Answers cite records the server can check
+
+**Decision:** Every row a query returns is numbered (R1, R2, ...) and so is
+every query (Q1, ...). The model answers by calling `give_answer` (a strict
+schema: the answer, whether the data answered it, the references used). The
+server keeps only references its own queries returned; an answer that cites
+none is shown with a warning that it is not linked to any record. When the
+data cannot answer, `answered` is false and the page says so. A question is
+given at most 8 model turns.
+**Why:** The references are ours, so a citation cannot be invented. A first
+version asked for the answer as a JSON response format on every turn; with it
+the model kept repeating queries instead of answering, so the answer became a
+tool. The rules and the table catalog are the same for every question, so
+they are cached: the lookup tried while building this took two queries, about
+1,400 new input tokens and 500 output tokens on top of the cached prompt.

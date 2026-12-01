@@ -166,8 +166,9 @@ already pays as paid leave one absence the rules held for review (D-051).
 
 ### Model calls
 
-Claude is used only where a rule cannot do the job. So far that is reading the
-scanned personnel forms (D-018). Every answer must fit a pydantic schema, and
+Claude is used only where a rule cannot do the job: reading the scanned
+personnel forms (D-018) and the call-out messages (B5), and answering questions
+in the chatbot (A4). Every answer must fit a pydantic schema, and
 is stored in the `llm` schema keyed by task, model, prompt, schema and input
 hash. The raw and core rebuilds never touch it, so a re-run makes no model call
 for anything already read. Without `ANTHROPIC_API_KEY` the run still completes:
@@ -216,6 +217,30 @@ source file and row.
 | AR aging | `metrics/ar.py` |
 | API: `/api/kpis`, `/api/kpis/{building}/sources`, `/api/ar` | `views/kpi_routes.py` |
 | Page | `frontend/src/pages/KpiPanel.tsx` |
+
+### Chatbot (A4)
+
+The "Ask the data" page answers questions from the resolved data only, links
+the records it relies on, and says so when the data cannot answer (D-053,
+D-054).
+
+| Piece | Code |
+|---|---|
+| Structured, read-only queries over a fixed list of tables | `backend/app/chat/query.py` |
+| Claude with two tools: `query_records` and `give_answer` | `backend/app/chat/agent.py` |
+| API: `POST /api/chat` | `backend/app/views/chat_routes.py` |
+| Page | `frontend/src/pages/Chat.tsx` |
+
+The model never writes SQL. It asks `query_records` for a table, columns,
+filters and optional totals; every name is checked against the table
+definitions, values are bound parameters, and the query runs in a read-only
+transaction with a 5 second limit. Each row comes back with a reference (R1,
+...) and its key and source columns, each query with one (Q1, ...). The answer
+is given through `give_answer`, whose schema is strict, with the references it
+relies on; the server keeps only references its own queries returned, and
+marks an answer that cites none as not linked. The page shows each cited
+record (table, key, source file and row, the full row on demand) and every
+query that was run.
 
 ### Call-outs (B5)
 
@@ -337,6 +362,7 @@ what was sent and how often.
 | `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
 | `tests/test_ar.py` | Buckets, partial payments, credit memos, documents after the as-of date, unplaced payments |
 | `tests/test_callouts.py` | Received time, dates after midnight and by weekday, shared names, every Article 14 code, sick balance in date order, duplicates, holds |
+| `tests/test_chat.py` | Query building and refusals (unknown table or column, bad values), key and source columns always returned, citations limited to what was queried, unanswerable questions, bad queries returned to the model, step limit, prompt caching |
 | `tests/test_payroll_writer.py` | Against a fake payroll: writes once, second run sends nothing, dry run, 503 stored / not stored / stored late, duplicates and wrong codes corrected, refusals, rejections, reviewer decisions |
 
 Test fixtures are synthetic. No client data is committed.
