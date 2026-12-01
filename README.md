@@ -4,9 +4,9 @@ Data spine and automated call-out flow for a unionized commercial building
 services client. It ingests the client's files and systems into Postgres,
 resolves one record per employee, building, department and client, computes
 operational and financial KPIs, turns call-outs into payroll absences, and
-generates coverage backup notes for cost-plus clients.
-
-> Work in progress. Sections below are filled in as the system is built.
+generates coverage backup notes for cost-plus clients. The interface shows
+each building by shift, the KPI panel, the payroll review queue, and a chatbot
+that answers questions from the data with links to the records it used.
 
 ## Quick start
 
@@ -397,7 +397,75 @@ adding. The panel lists each unbilled posting with its amount.
 
 ## Deferred
 
-_TBD_
+What is not built, and why it was left out of a one-week assessment:
+
+| Deferred | Why, and what happens today |
+|---|---|
+| Sign-in and permissions | Everything runs locally for one evaluator. Today anyone who can open the interface can decide items in the review queue, which writes to payroll. Before real use, the review queue and `POST /api/review` need authenticated reviewers, and the decision would record who made it. |
+| Voiding a written absence from the review queue | A reviewer who dismisses an absence already in payroll gets it flagged, not voided (D-047). Removing a record from the system of record is left to a person until the queue has sign-in and a second approval. |
+| Reviewer decisions shown in the resolved layer | A reviewer's decision reaches payroll and `payroll_submissions.csv`, but `core.absence`, the building view and the labor tie-out still show the absence as held (D-051). They would read `payroll.review` the same way the writer does. |
+| Live feeds | The building view can be asked for any moment of the loaded month, but it reads the month as loaded: new clock punches or postings appear on the next run, not as they happen. A scheduled or event-driven load would close that gap. |
+| Richer chatbot queries | The chatbot reads one table per query and has at most 8 model turns per question (D-053, D-054). A question that needs many joins can run out of turns; it then says so rather than guessing. Conversations are not stored. |
+| Operations | No CI, monitoring or deployment beyond Docker Compose, and secrets live in `.env`. Tests run with one command (see Tests). |
+
+## Use of AI
+
+### In the system
+
+Claude is used where reading free text or scans needs judgement, and nowhere a
+figure is computed:
+
+| Task | What the model does | What stays deterministic |
+|---|---|---|
+| Scanned personnel forms (A1) | Reads each form into a validated schema, once (cached by content) | Whether a form applies: signatures, dates, the employee it names (D-019, D-020) |
+| Call-out messages (B5) | Reads who, which days and why, into a validated schema | Dates, notice, sick balance, the Article 14 code, write or hold (D-035 to D-041) |
+| Chatbot (A4) | Chooses read-only queries and words the answer | What it can read (D-053); which citations count (D-054) |
+
+Labor tie-out, KPIs, billing, backup notes and payroll writes involve no model
+call. Without `ANTHROPIC_API_KEY` the run still completes: forms and messages
+the model would read are listed as exceptions, and the chatbot is off.
+
+### In building it
+
+I built this with Claude Code (Anthropic's coding agent) as a pair programmer.
+It wrote most of the code, tests and documentation, step by step, from my
+direction. I set how we worked:
+
+- one step at a time, each committed only after I had read its full diff;
+  every decision in the decisions log reached the repository that way;
+- no co-authored or bulk commits; each commit's tests run on that commit alone;
+- no secrets or client data in the repository; settings only through the
+  `.env` files; nothing in the package's `data/` or `mock_systems/` changed;
+- code commented so that I can explain and change any line.
+
+What I verified myself:
+
+- I read every diff before it was committed.
+- I checked figures by hand against the original files and compared them with
+  the KPIs.
+- I tested every screen: building view, KPI panel, review queue and chatbot.
+- I kept a study guide covering every part of the system, so I can explain and
+  change any of it.
+
+What was checked during the build, against the real sources and systems:
+
+- The four ledger labor accounts tie to the cent with the rebuilt cost; every
+  difference left is explained (D-027, D-051).
+- Payroll, from a reset: 50 absences written with the decided codes, 2 held,
+  no duplicates although five POSTs were answered with 503, and a second run
+  sends nothing (D-042).
+- The 31 backup notes: none names the absent employee, and no Template B note
+  names anyone.
+- The chatbot, against the real data: an answerable question with cited rows,
+  and one the data cannot answer.
+
+Where the AI got it wrong and was corrected:
+
+- A commit that failed on its own because a table it used was added in the
+  next one; the commits were regrouped so each one passes alone.
+- The review queue labelled items already written to payroll as "Held".
+- The first chatbot version kept repeating queries until its step limit
+  instead of answering; the answer became a tool (D-054).
 
 ## Decisions
 
