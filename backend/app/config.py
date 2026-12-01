@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     # --- Behaviour ---------------------------------------------------------
     # When true, payroll decisions are computed and logged but never written.
     payroll_dry_run: bool
+    # How long to keep reading payroll after writing, waiting for its batch
+    # processing to give each submission a final status (POSTED, REJECTED).
+    payroll_poll_seconds: float
 
     # Month being reported on (YYYY-MM). Optional: when blank it is inferred
     # from the clock punches, so a dataset for another month needs no change.
