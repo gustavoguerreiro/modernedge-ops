@@ -56,7 +56,7 @@ before it.
 |---|---|---|---|
 | Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
 | Resolved | `core` | One record per employee, building, department and client; attendance, coverage, labor tie-out; exceptions | Built (call-outs added in Part B) |
-| Outputs | files in `./output` | `exceptions.csv` so far; KPIs, AR aging, payroll submissions and backup notes to come | In progress |
+| Outputs | files in `./output` | `exceptions.csv`, `kpis_by_building.csv`, `ar_aging.csv`; payroll submissions and backup notes to come | In progress |
 
 ### Raw layer
 
@@ -169,6 +169,23 @@ which forwards `/api` to the backend. For development with hot reload:
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
+### KPI panel (A3)
+
+The KPIs by building and the AR aging, exactly as the package's KPI
+definitions describe them (`backend/app/metrics/`). They are computed in the
+core build and stored in `core.kpi_building`, `core.coverage_billing` and
+`core.ar_open_item`. On the panel, every figure opens the records behind it
+(invoice lines, ledger lines, postings, employees, open items), each with its
+source file and row.
+
+| Piece | Code |
+|---|---|
+| Coverage billing and unbilled coverage | `metrics/billing.py` |
+| KPIs by building | `metrics/kpis.py` |
+| AR aging | `metrics/ar.py` |
+| API: `/api/kpis`, `/api/kpis/{building}/sources`, `/api/ar` | `views/kpi_routes.py` |
+| Page | `frontend/src/pages/KpiPanel.tsx` |
+
 ### Outputs
 
 ```bash
@@ -178,6 +195,8 @@ docker compose exec backend python -m app.outputs.write
 | File | Built from |
 |---|---|
 | `output/exceptions.csv` | `core.exception`: every record flagged by any step, with the action taken and a confidence (D-013) |
+| `output/kpis_by_building.csv` | `core.kpi_building`, one row per building in the agreement's spelling |
+| `output/ar_aging.csv` | `core.ar_open_item`, summed by bucket |
 
 ## Tests
 
@@ -212,12 +231,39 @@ what was sent and how often.
 | `tests/test_coverage.py` | Replaying posting history, absent employee by building, coverage confirmed by the clock |
 | `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, explained and unexplained differences |
 | `tests/test_building_view.py` | Posts in force, out and why, covering, unscheduled badges, live status, weekends |
+| `tests/test_billing.py` | Billable amount, line parsing, matching by reference, name and amount, mismatched amounts |
+| `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
+| `tests/test_ar.py` | Buckets, partial payments, credit memos, documents after the as-of date, unplaced payments |
 
 Test fixtures are synthetic. No client data is committed.
 
 ## How margin and unbilled coverage are calculated
 
-_TBD_
+**Gross margin** = revenue − labor cost, per building, for the period.
+
+- *Revenue* is every invoice line whose service period is the reporting period
+  and whose site is the building: contract, coverage, sundry and credit lines,
+  whatever the invoice date and whichever entity issued it. An invoice dated
+  in November for October service counts in October.
+- *Labor cost* is the building's department in the general ledger, every
+  account (straight time, overtime premium, paid leave, taxes and benefits)
+  and both entities, as booked. The labor tie-out shows that the ledger
+  matches the records except for one transferred employee booked to her old
+  department (D-027); the KPI follows its definition and uses the ledger.
+- *Gross margin percent* is margin ÷ revenue, as a decimal.
+
+**Unbilled coverage** applies only where the agreement makes coverage
+billable (cost-plus buildings). A filled dispatch posting, for a call-out or a
+vacation, is unbilled when no coverage line on any invoice matches it (D-030).
+Each one's billable amount is
+
+```
+8 hours × base rate × (1.5 if filled on overtime, else 1) × (1 + burden) × (1 + markup)
+```
+
+with the covering employee's base rate in force that day and their burden (32%
+union, 18% non-union), and the building's markup, rounded to the cent before
+adding. The panel lists each unbilled posting with its amount.
 
 ## Deferred
 

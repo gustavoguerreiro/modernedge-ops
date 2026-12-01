@@ -404,3 +404,59 @@ the view and the KPI panel count the same people. It also shows what a
 roster-only view hides: Meridian One's night shift has 9 posts but only 8
 assigned until Mimoza Leka's transfer (whose form says "to fill open night
 post") takes effect on 2026-10-19.
+
+## KPIs and AR aging
+
+### D-030 Coverage invoice lines are matched to postings by rule
+
+**Ambiguity:** Coverage lines are written by hand. Some carry the posting
+reference ("(ref P-1012-015)"), some only the date, shift and coverer
+("Coverage 10/09 Night - overtime Valbona Leka"), and lines for clients that
+forbid names carry only the date and shift ("Coverage 10/26 Night").
+**Decision:** A line matches its posting by reference first. Otherwise it is
+matched among the building's unbilled filled postings with the same date and
+shift, keeping only the named coverer's posting when the line names one, and
+then the one whose billable amount equals the billed amount. Lines with a
+reference are matched first, then named lines, so a vaguer line never takes a
+posting a precise line identifies. A line that fits no posting or several is
+flagged. A billed amount that differs from the agreement's formula is flagged.
+**Result:** All 27 coverage lines match a posting, and every billed amount
+equals the formula. Four filled postings have no line: Corlett Building
+P-1020-040 ($558.84) and P-1026-050 ($299.82); Meridian One P-1012-014
+($227.98) and P-1015-026 ($292.67). The amount rule is what tells the two
+Corlett postings of 10/26 apart: the line's $222.03 is David Greene's rate
+(temporary, non-union), so Miguel Martinez's shift is the unbilled one.
+**Why:** It uses only what the line says, in order of reliability, and never
+guesses between two equally good matches.
+
+### D-031 AR aging details
+
+**Decision:** As of the last day of the period, from both entities' open
+receivables reports. An invoice is open at its amount plus the payments
+applied to it (a partial payment leaves the rest open: NBS-39784 has
+$50,820.00 open). A credit memo is open at its own amount and aged from its
+document date, so CM-NBS-40817 (10/27, -$1,250.00) is 4 days old and reduces
+the 1-30 bucket. Documents dated after the as-of date are left out. A payment
+that applies to no listed invoice is flagged and left out.
+**Why:** It follows the KPI definition. Ageing a credit memo from its date
+follows the definition's own words; it lands in 1-30, not current, because it
+is past its document date.
+
+### D-032 Figures with nothing to divide by are blank
+
+**Decision:** A building with no dispatch postings has no fill rate, and one
+with no revenue has no gross margin percent; the CSV leaves them blank rather
+than writing 0 or 1.
+**Why:** Zero would read as "nothing was filled" and one as "everything was",
+and neither is what happened.
+
+### D-033 Call-out shifts wait for Part B
+
+**Decision:** `callout_shifts` and `callout_rate` are left blank until the
+call-outs from the reception log and the managers' chat are decided (Part B,
+which feeds them back). Dispatch's own call-out postings are not used instead.
+**Why:** The KPI definition counts call-outs "whichever way it reached the
+company: the reception log or the area managers' chat", one per employee per
+date, without planned vacation. Dispatch postings are a different count: a
+call-out with no posting would be missed, and one cancelled later would be
+counted.
