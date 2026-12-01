@@ -14,7 +14,8 @@ Resolution steps run in order, each adding rows and exceptions:
   6. attendance      clock punches turned into worked shifts
   7. coverage        dispatch postings: who was out, who covered
   8. labor tie-out   the ledger's labor cost rebuilt from the records
-  9. metrics         coverage billing, KPIs by building, AR aging (app/metrics)
+  9. call-outs       messages read by Claude, coded by Article 14 (app/callouts)
+ 10. metrics         coverage billing, KPIs by building, AR aging (app/metrics)
   (further steps are added as the layer grows)
 """
 
@@ -31,6 +32,8 @@ from sqlalchemy import Connection, Engine, select, text
 
 from app.raw import schema as raw
 from app.resolve import schema as core
+from app.callouts.decide import Report, decide
+from app.callouts.extract import Message, extract_callouts
 from app.llm.client import ExtractionUnavailable
 from app.metrics.ar import age_receivables
 from app.metrics.billing import bill_coverage
@@ -226,6 +229,29 @@ def read_ar_items(conn: Connection) -> list[dict]:
     return [dict(r._mapping) for r in conn.execute(select(raw.ar_item))]
 
 
+def read_callout_messages(conn: Connection) -> list[tuple[Message, dict]]:
+    """Every reception log row and every chat message written by a person,
+    as (message for the model, the facts code needs about it)."""
+    found = []
+    for r in conn.execute(select(raw.callout_log).order_by(raw.callout_log.c.source_row)):
+        logged = dt.datetime.strptime(f"{r.date} {r.time}", "%m/%d/%Y %I:%M %p")
+        voicemail = None
+        if r.vm_received:  # "10/02 00:21": the log's year, or the year before for a December call
+            stamp = dt.datetime.strptime(f"{logged.year}/{r.vm_received}", "%Y/%m/%d %H:%M")
+            voicemail = stamp.replace(year=stamp.year - 1) if stamp > logged + dt.timedelta(days=1) else stamp
+        channel = "VOICEMAIL" if (r.channel or "").strip().upper().startswith("VOICE") else "PHONE"
+        text = f"Caller: {r.caller}\nChannel: {r.channel}\nMessage: {r.message}"
+        found.append((Message("reception_log", str(r.source_row), text),
+                      {"logged_at": logged, "channel": channel, "voicemail_at": voicemail, "caller": r.caller}))
+    for r in conn.execute(select(raw.chat_message).order_by(raw.chat_message.c.source_row)):
+        if not r.sender:
+            continue  # system lines ("created group", "encrypted")
+        sent = dt.datetime.strptime(r.sent_at.strip(), "%m/%d/%y, %I:%M:%S %p")
+        found.append((Message("area_manager_chat", r.sent_at, f"Sender: {r.sender}\nMessage: {r.text}"),
+                      {"logged_at": sent, "channel": "CHAT", "voicemail_at": None, "caller": None}))
+    return found
+
+
 def read_timezone(conn: Connection) -> ZoneInfo:
     """The buildings' time zone, as dispatch records it for its sites."""
     zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
@@ -233,6 +259,18 @@ def read_timezone(conn: Connection) -> ZoneInfo:
     if not zones:
         raise RuntimeError("dispatch lists no site time zone; clock times cannot be placed")
     return ZoneInfo(zones.most_common(1)[0][0])
+
+
+def _callout_shifts(absences: list[dict], period: dict) -> dict[str, int]:
+    """Call-out shifts by building (KPI definitions): every absence reported
+    through the log or the chat, already one per employee per date, at the
+    building the employee was assigned to that day. Held absences count too:
+    the shift was lost even while its payroll code waits for a person."""
+    counts = collections.Counter()
+    for a in absences:
+        if a["employee_id"] and a["building_name"] and a["shift_date"]                 and period["start_date"] <= a["shift_date"] <= period["end_date"]:
+            counts[a["building_name"]] += 1
+    return dict(counts)
 
 
 def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
@@ -249,6 +287,7 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         ledger = read_ledger(conn)
         invoice_lines = read_invoice_lines(conn)
         ar_items = read_ar_items(conn)
+        callout_messages = read_callout_messages(conn)
         tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
@@ -298,6 +337,18 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
     rows.update(tieout_rows)
     flags.extend(tieout_flags)
 
+    # Call-outs (app/callouts): read by Claude, then coded by rule.
+    readings, reading_flags = extract_callouts([m for m, _ in callout_messages], extractor)
+    flags.extend(reading_flags)
+    reports = [Report(m.source, m.source_ref, facts["logged_at"], facts["channel"], facts["voicemail_at"],
+                      readings[m.source_ref], facts["caller"])
+               for m, facts in callout_messages if m.source_ref in readings]
+    callout_rows, callout_flags = decide(reports, employees, rows[core.employee_assignment],
+                                         rows[core.attendance], [b["building_name"] for b in rows[core.building]],
+                                         period)
+    rows.update(callout_rows)
+    flags.extend(callout_flags)
+
     # Metrics (app/metrics): billing of coverage, KPIs, AR aging.
     line_building = {a["alias"]: a["building_name"]
                      for a in rows[core.building_alias] if a["source"] == "finance"}
@@ -309,7 +360,8 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         buildings=rows[core.building], employees=employees, assignments=rows[core.employee_assignment],
         coverage=rows[core.coverage], billing=rows[core.coverage_billing], rates=rates,
         invoice_lines=invoice_lines, line_building=line_building, ledger=ledger,
-        departments=rows[core.department], period=period)
+        departments=rows[core.department], period=period,
+        callout_shifts=_callout_shifts(rows[core.absence], period))
     rows.update(kpi_rows)
     flags.extend(kpi_flags)
     ar_rows, ar_flags = age_receivables(ar_items, period["end_date"])
