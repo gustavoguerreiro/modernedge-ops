@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { BuildingView } from "./pages/BuildingView";
+import { KpiPanel } from "./pages/KpiPanel";
 
-// One entry per page. The KPI panel, chatbot and review queue are added here
+// One entry per page. The chatbot and review queue are added here
 // as they are built.
-const PAGES = [{ id: "buildings", label: "Buildings" }] as const;
+const PAGES = [
+  { id: "buildings", label: "Buildings" },
+  { id: "kpis", label: "KPIs" },
+] as const;
 type PageId = (typeof PAGES)[number]["id"];
 
 export function App() {
@@ -24,7 +28,10 @@ export function App() {
           ))}
         </nav>
       </header>
-      <main>{page === "buildings" && <BuildingView />}</main>
+      <main>
+        {page === "buildings" && <BuildingView />}
+        {page === "kpis" && <KpiPanel />}
+      </main>
     </div>
   );
 }

@@ -83,3 +83,57 @@ export const api = {
   building: (name: string, q: ViewQuery) =>
     get<BuildingShift>(`/api/buildings/${encodeURIComponent(name)}?${params(q)}`),
 };
+
+// --- KPI panel -------------------------------------------------------------
+
+// Decimal figures arrive as strings ("1937.40") so no precision is lost.
+export interface KpiRow {
+  building: string;
+  contracted_headcount: number;
+  active_headcount: number;
+  headcount_variance: number;
+  scheduled_shifts: number;
+  callout_shifts: number | null; // null until call-outs are decided (Part B)
+  callout_rate: string | null;
+  fill_rate: string | null;
+  overtime_hours: number;
+  overtime_dollars: string;
+  revenue: string;
+  labor_cost: string;
+  gross_margin: string;
+  gross_margin_pct: string | null;
+  unbilled_coverage_count: number;
+  unbilled_coverage_dollars: string;
+}
+
+export interface AgingBucket {
+  bucket: string;
+  open_amount: string;
+}
+
+export interface Kpis {
+  period: string;
+  as_of: string;
+  buildings: KpiRow[];
+  ar_aging: AgingBucket[];
+}
+
+export type Metric =
+  | "headcount"
+  | "scheduled_shifts"
+  | "fill_rate"
+  | "overtime"
+  | "revenue"
+  | "labor_cost"
+  | "unbilled_coverage";
+
+export type SourceRecord = Record<string, string | number | boolean | null>;
+
+export const kpiApi = {
+  kpis: () => get<Kpis>("/api/kpis"),
+  sources: (building: string, metric: Metric) =>
+    get<{ records: SourceRecord[] }>(
+      `/api/kpis/${encodeURIComponent(building)}/sources?metric=${metric}`,
+    ),
+  ar: (bucket: string) => get<SourceRecord[]>(`/api/ar?bucket=${bucket}`),
+};
