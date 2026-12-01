@@ -255,6 +255,27 @@ coverage_billing = Table(
     Column("match_method", Text),                     # REFERENCE, DATE_SHIFT, ..._NAME, ..._AMOUNT
 )
 
+# KPIs by building: output/kpis_by_building.csv, column for column.
+kpi_building = Table(
+    "kpi_building", metadata,
+    Column("building", Text, primary_key=True),
+    Column("contracted_headcount", Integer),
+    Column("active_headcount", Integer),
+    Column("headcount_variance", Integer),
+    Column("scheduled_shifts", Integer),
+    Column("callout_shifts", Integer),                # null until call-outs are decided
+    Column("callout_rate", Rate),
+    Column("fill_rate", Rate),
+    Column("overtime_hours", Integer),
+    Column("overtime_dollars", Money),
+    Column("revenue", Money),
+    Column("labor_cost", Money),
+    Column("gross_margin", Money),
+    Column("gross_margin_pct", Rate),
+    Column("unbilled_coverage_count", Integer),
+    Column("unbilled_coverage_dollars", Money),
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,

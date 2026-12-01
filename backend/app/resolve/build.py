@@ -33,6 +33,7 @@ from app.raw import schema as raw
 from app.resolve import schema as core
 from app.llm.client import ExtractionUnavailable
 from app.metrics.billing import bill_coverage
+from app.metrics.kpis import compute_kpis
 from app.resolve.attendance import Punch, build_attendance
 from app.resolve.coverage import Posting, PostingEvent, resolve_coverage
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
@@ -298,6 +299,13 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
                                                 invoice_lines, line_building)
     rows.update(billing_rows)
     flags.extend(billing_flags)
+    kpi_rows, kpi_flags = compute_kpis(
+        buildings=rows[core.building], employees=employees, assignments=rows[core.employee_assignment],
+        coverage=rows[core.coverage], billing=rows[core.coverage_billing], rates=rates,
+        invoice_lines=invoice_lines, line_building=line_building, ledger=ledger,
+        departments=rows[core.department], period=period)
+    rows.update(kpi_rows)
+    flags.extend(kpi_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]
