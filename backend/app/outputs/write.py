@@ -15,6 +15,8 @@ from pathlib import Path
 
 from sqlalchemy import Engine, select
 
+from app.metrics.ar import aging_totals
+from app.metrics.kpis import COLUMNS as KPI_COLUMNS
 from app.resolve import schema as core
 
 logger = logging.getLogger(__name__)
@@ -39,10 +41,30 @@ def exceptions(engine: Engine) -> list[dict]:
         return [{**row._mapping, "confidence": f"{row.confidence:.2f}"} for row in result]
 
 
+def _cell(value) -> str:
+    """CSV text: blank for unknown, plain decimals (no symbols or separators)."""
+    return "" if value is None else str(value)
+
+
+def kpis(engine: Engine) -> list[dict]:
+    with engine.connect() as conn:
+        result = conn.execute(select(core.kpi_building).order_by(core.kpi_building.c.building))
+        return [{k: _cell(v) for k, v in row._mapping.items()} for row in result]
+
+
+def ar_aging(engine: Engine) -> list[dict]:
+    with engine.connect() as conn:
+        items = [dict(r._mapping) for r in conn.execute(select(core.ar_open_item))]
+    return [{"bucket": t["bucket"], "open_amount": _cell(t["open_amount"])} for t in aging_totals(items)]
+
+
 def write_outputs(engine: Engine, output_dir: Path) -> None:
-    rows = exceptions(engine)
-    write_csv(output_dir / "exceptions.csv", EXCEPTION_COLUMNS, rows)
-    logger.info("wrote %s (%d rows)", output_dir / "exceptions.csv", len(rows))
+    files = [("exceptions.csv", EXCEPTION_COLUMNS, exceptions(engine)),
+             ("kpis_by_building.csv", KPI_COLUMNS, kpis(engine)),
+             ("ar_aging.csv", ["bucket", "open_amount"], ar_aging(engine))]
+    for name, columns, rows in files:
+        write_csv(output_dir / name, columns, rows)
+        logger.info("wrote %s (%d rows)", output_dir / name, len(rows))
 
 
 def main() -> None:
