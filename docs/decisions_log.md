@@ -472,3 +472,104 @@ company: the reception log or the area managers' chat", one per employee per
 date, without planned vacation. Dispatch postings are a different count: a
 call-out with no posting would be missed, and one cancelled later would be
 counted.
+
+## Call-outs (Part B)
+
+### D-035 Claude reads call-outs; code decides everything else
+
+**Decision:** Each message from the reception log and the managers' chat is
+sent to Claude once (cached by content), with a schema it must answer in:
+what kind of message it is (absence, late arrival, confirmation, other), who,
+why (sick, family emergency, personal, clinic, bereavement, jury duty), which
+days as said ("tonight", "tomorrow", "on Tuesday"), the shift and building
+named, and any contact time the text states. The model never computes dates,
+codes, notice or employee IDs. 70 messages cost about US$0.27 once.
+**Why:** The messages are free text in English, Spanish and Albanian, which
+rules cannot read reliably. The brief requires notice and entitlement rules to
+be deterministic code, and keeping the model to interpretation makes every
+payroll decision testable and repeatable.
+
+### D-036 When a call-out was received
+
+**Source:** 14.2, "Notice is measured from the time the call-out is received."
+**Decision:** A phone call counts from the time reception logged it. A
+voicemail counts from the phone system's `VM Received` time, not from when
+reception transcribed it the next morning. A chat message counts from its
+time, or from the earlier time the manager says the employee texted ("Gloria
+texted me this morning around 10:32"): the manager is the company receiving
+it. A voicemail with no system time (Besnik Rexhepi, 10/19: "it's about 11 in
+the morning") has only the employee's word; if that time, give or take 30
+minutes, or the transcription time would give a different code, the absence
+is held for review. Here it would be SKP at 11:00 and LTN at 12:45, so it is
+held.
+**Why:** Pay depends on it. A time the company recorded is evidence; a time
+only the employee states is not, when it decides whether the day is paid.
+
+### D-037 "Tomorrow" after midnight means the coming day
+
+**Ambiguity:** Zoran Markovic's voicemail at 00:25 on 10/29 says "I won't be
+in tomorrow".
+**Decision:** Before 05:00, "today", "tonight" and "tomorrow" all mean the day
+that is starting. So Zoran's absence is the night of 10/29, which is also the
+date dispatch posted for him. Named weekdays mean the next one after the call
+("Jury duty on Monday", said on Friday 10/09, is 10/12).
+**Why:** Someone calling in the middle of the night about "tomorrow" means
+after they sleep, not the day after that.
+
+### D-038 One absence per employee and date; the first report counts
+
+**Decision:** Reports of the same employee and date, from either source, are
+one absence. The earliest report is the one decided and written, because
+notice runs from when the company first heard; the others are listed as
+duplicates. Reports that disagree on the reason are held. Messages that only
+confirm an earlier call-out, say someone is running late, or are about
+something else create no absence.
+**Result:** Andre Hayes was reported by voicemail (10/08 19:28) and in the
+chat (10/09 09:26): one absence, from the voicemail. Carlos Lopez's call back
+"to confirm the call-out from earlier", Terrence Coleman's "running about 20
+min late" and a direct deposit question are not absences.
+
+### D-039 How Article 14 is applied
+
+**Decision:** The code follows the coding guide's order: eligibility, then
+notice, then balance, per employee in date order so sick days used earlier
+reduce later ones.
+- Sick: not union, temporary, or within 90 days of hire → SKU; under 4 hours'
+  notice → LTN; a sick day left → SKP; none left → SKU. (Fatos Kelmendi has 0
+  days: SKU. Valbona Kelmendi's 10/09 absence uses her last day, so 10/20 is
+  SKU.)
+- Clinic: union and the annual clinic day unused, with notice → CLN; late →
+  LTN; not eligible or already used → PER, as the guide says.
+- Bereavement: immediate family only (14.5) and at most three days, with
+  notice → BRV, else LTN. Anything else is held. Teuta Bytyqi's father: BRV
+  for 10/22 and 10/23.
+- Jury duty → JRY, no notice requirement (14.6). Family emergency → FEM.
+  Personal day → PER. Both unpaid, so notice does not matter.
+- The 90-day probation applies to sick leave only, where 14.3 sets it; 14.10
+  sets clinic-day eligibility (union members).
+**Why:** It is the guide's own order. Where it is silent (late notice with no
+sick days left), the order decides: notice is checked before balance, so the
+code is LTN.
+
+### D-040 What goes to the review queue
+
+**Decision:** An absence is held, with its reason, when the employee cannot be
+identified, its date or shift cannot be told, it is not a scheduled weekday,
+the employee punched in for that shift, the reports disagree, the reason is
+not stated, a bereavement is not for immediate family or exceeds three days,
+the received time is uncertain and decisive (D-036), or the employee's payroll
+record is not active. Everything else is written.
+**Result:** 52 absences, 2 held: Besnik Rexhepi on 10/19 (received time) and
+Wilfredo Gonzalez on 10/29 (payroll record `PENDING_SETUP`, D-023). The
+voicemail "Maria Gonzalez, I work nights at the building" fits two employees;
+only Maria Gonzalez of Halcyon Tower (E10006) has no punches that night, and
+dispatch posted her shift, so she is identified at 0.8 confidence and written.
+
+### D-041 What counts as a call-out shift
+
+**Decision:** Every absence decided from the log or the chat counts once at
+the building the employee was assigned to that day, including jury duty and
+personal days, and including held absences (the shift was lost even while its
+code waits). Planned vacation is not in either source, and is not counted.
+**Result:** Call-out rates from 0.0181 (Meridian Plaza) to 0.0758 (Bramwell
+Annex).

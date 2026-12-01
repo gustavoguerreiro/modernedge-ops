@@ -205,6 +205,23 @@ source file and row.
 | API: `/api/kpis`, `/api/kpis/{building}/sources`, `/api/ar` | `views/kpi_routes.py` |
 | Page | `frontend/src/pages/KpiPanel.tsx` |
 
+### Call-outs (B5)
+
+Every message in the reception log and the managers' chat becomes a coded
+absence, or is recognised as something else (`backend/app/callouts/`):
+
+| Step | Who does it | Code |
+|---|---|---|
+| Read the message: kind, who, why, which days as said | Claude, schema-bound, cached | `callouts/extract.py` |
+| When it was received, which dates and shift, which employee | Rules | `callouts/decide.py` |
+| Duplicates: one absence per employee per date | Rules | `callouts/decide.py` |
+| Payroll code under Article 14 (eligibility, notice, balance) | Rules | `callouts/decide.py` |
+| Write to payroll, or hold for review with the reason | Rules | `callouts/decide.py` (decision), Part B6 (writing) |
+
+Results land in `core.callout_message` (every message and what it was) and
+`core.absence` (every absence, its code, notice, decision and reason). The
+call-out shifts of the KPIs are counted from them (D-041).
+
 ### Outputs
 
 ```bash
@@ -253,6 +270,7 @@ what was sent and how often.
 | `tests/test_billing.py` | Billable amount, line parsing, matching by reference, name and amount, mismatched amounts |
 | `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
 | `tests/test_ar.py` | Buckets, partial payments, credit memos, documents after the as-of date, unplaced payments |
+| `tests/test_callouts.py` | Received time, dates after midnight and by weekday, shared names, every Article 14 code, sick balance in date order, duplicates, holds |
 
 Test fixtures are synthetic. No client data is committed.
 
