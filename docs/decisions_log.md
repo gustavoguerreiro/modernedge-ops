@@ -753,3 +753,24 @@ the model kept repeating queries instead of answering, so the answer became a
 tool. The rules and the table catalog are the same for every question, so
 they are cached: the lookup tried while building this took two queries, about
 1,400 new input tokens and 500 output tokens on top of the cached prompt.
+
+## Model failures
+
+### D-055 A refused model account stops the run before payroll
+
+**Decision:** When the provider refuses the account itself (HTTP 401 or 403, or
+a 400 saying the credit balance is too low), the model client raises
+`ModelAccountError`. Unlike a failed reading of one document, which becomes an
+exception row and the run goes on, nothing catches this one: the core build
+stops, so payroll and the outputs do not run, and the run exits non-zero. The
+answers already read stay in the cache, so running again after the key or the
+balance is fixed only asks for what is missing.
+**Why:** The first clean-clone test ran out of credits halfway through. Every
+remaining message then became a "could not be read" exception, the run
+finished, and payroll was reconciled against only 15 of the 52 absences (an
+empty payroll would have received just those 15). The next run would have
+completed it, but a run that looks successful while
+silently missing most of its input is the wrong default. Other failures (a
+rate limit, a server error, an answer that does not fit its schema) concern
+one document or pass on their own, and stay per-document exceptions. An empty
+balance has no status code of its own, so it is recognised by its message.

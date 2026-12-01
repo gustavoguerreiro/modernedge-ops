@@ -25,6 +25,25 @@ class ExtractionFailed(RuntimeError):
     """The model was called but gave no usable answer."""
 
 
+class ModelAccountError(RuntimeError):
+    """The provider refuses every request from this account: a bad key, no
+    permission, or no credits left.
+
+    This is deliberately NOT an `ExtractionFailed`. That one is about a single
+    document, and the callers record an exception and carry on. Here every other
+    document would fail the same way, and carrying on would end with a partial
+    set of absences written to payroll. So nothing catches this one: the run
+    stops (see app/pipeline.py), and the answers already read stay cached."""
+
+
+def _account_problem(exc: anthropic.APIStatusError) -> bool:
+    """Whether the error is about the account rather than about this request."""
+    if exc.status_code in (401, 403):   # bad key, or the key may not do this
+        return True
+    # An empty balance is a 400 whose only distinguishing mark is its message.
+    return exc.status_code == 400 and "credit balance" in str(exc.message).lower()
+
+
 class Extractor(Protocol):
     """Anything that turns content into a validated `output_type`.
     Tests use a fake; production uses `ClaudeExtractor` behind the cache."""
@@ -70,7 +89,11 @@ class ClaudeExtractor:
                 output_config={"effort": self.effort},
             )
         except anthropic.APIStatusError as exc:
-            # 4xx other than rate limits, or 5xx after the SDK's retries.
+            if _account_problem(exc):
+                raise ModelAccountError(
+                    f"the model API refused the request ({exc.status_code}: {exc.message}). Fix the API key "
+                    "or add credits, then run again: the answers already read are cached.") from exc
+            # Any other 4xx, or 5xx after the SDK's retries: this document only.
             raise ExtractionFailed(f"model API error {exc.status_code}: {exc.message}") from exc
         except anthropic.APIConnectionError as exc:
             raise ExtractionFailed(f"could not reach the model API: {exc}") from exc
