@@ -35,7 +35,7 @@ Claude read every scanned form and call-out message once.
 | `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`, `backup_notes/<posting_id>.txt`, `exceptions.csv`, `decisions_log.md` |
 | http://localhost:3000 | The interface |
 | http://localhost:8000/docs | The API, with interactive documentation |
-| `localhost:5432` | Postgres (database, user and password `modernedge`) |
+| `localhost:5432` | Postgres (database, user and password `modernedge`). Its data is kept in the `pgdata` volume, so the model's cached answers and the payroll audit log survive `docker compose down`; `docker compose down -v` deletes them |
 
 To run one step again while working on it:
 

@@ -66,6 +66,11 @@ services:
       - path: .env           # local overrides, if the file exists
         required: false
     ports: ["5432:5432"]     # exposed so the database can be inspected locally
+    volumes:
+      # A named volume, so the data survives `docker compose down`: the
+      # model's cached answers (schema llm) and the payroll audit log are kept
+      # between runs. Only `docker compose down -v` deletes it.
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       # Ready only once Postgres accepts connections; the backend waits on this.
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
@@ -101,3 +106,6 @@ services:
     build: ./frontend
     depends_on: [backend]
     ports: ["3000:80"]
+
+volumes:
+  pgdata:   # Postgres data (see the db service)
