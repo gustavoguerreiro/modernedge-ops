@@ -236,6 +236,46 @@ labor_tieout = Table(
     Column("explanation", Text),
 )
 
+# Every call-out message read, and what it turned out to be.
+callout_message = Table(
+    "callout_message", metadata,
+    Column("source", Text, nullable=False),           # reception_log or area_manager_chat
+    Column("source_ref", Text, nullable=False),       # log row number or chat timestamp
+    Column("logged_at", DateTime, nullable=False),
+    Column("received_at", DateTime, nullable=False),  # when the company received it (notice)
+    Column("received_basis", Text, nullable=False),   # how received_at was established
+    Column("kind", Text, nullable=False),             # ABSENCE, LATE_ARRIVAL, CONFIRMATION, OTHER
+    Column("employee_name", Text),                    # as written
+    Column("reason", Text),
+    Column("reason_detail", Text),
+    Column("employee_id", Text),
+    Column("outcome", Text),
+)
+
+# One coded absence per employee and date, from the call-outs. decision WRITE
+# goes to payroll (Part B6); HOLD goes to the review queue with hold_reason.
+absence = Table(
+    "absence", metadata,
+    Column("source", Text, nullable=False),           # the earliest report of it
+    Column("source_ref", Text, nullable=False),
+    Column("employee_id", Text),
+    Column("payroll_id", Text),
+    Column("employee_match", Text),                   # NAME, FIRST_NAME+BUILDING, ...
+    Column("shift_date", Date),
+    Column("shift", Text),
+    Column("building_name", Text),
+    Column("reason", Text),
+    Column("reason_detail", Text),
+    Column("code", Text),                             # payroll code, null if it cannot be told
+    Column("received_at", DateTime, nullable=False),
+    Column("received_basis", Text, nullable=False),
+    Column("notice_hours", Float),
+    Column("duplicates", Text),                       # later reports of the same absence
+    Column("decision", Text, nullable=False),         # WRITE or HOLD
+    Column("hold_reason", Text),
+    Column("confidence", Float, nullable=False),
+)
+
 # Every filled coverage posting at a building whose agreement makes coverage
 # billable: what it may bill and the invoice line that billed it, if any.
 coverage_billing = Table(
