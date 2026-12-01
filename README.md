@@ -24,8 +24,11 @@ docker compose up --build
 (`backend/app/pipeline.py`): it loads every source, builds the resolved data,
 writes the decided absences to payroll and writes the output files into
 `./output`, then exits. The API and the
-interface start only after it succeeds. A fresh run takes about 75 seconds,
-most of it reading the client systems' APIs.
+interface start only after it succeeds. A run from a reset payroll takes
+about 90 seconds: about 60 reading the client systems' APIs and about 30
+writing to payroll and waiting for it to process the writes. That is with the
+model's answers already cached; on a new database the first run also has
+Claude read every scanned form and call-out message once.
 
 | Where | What |
 |---|---|
