@@ -32,6 +32,7 @@ from sqlalchemy import Connection, Engine, select, text
 from app.raw import schema as raw
 from app.resolve import schema as core
 from app.llm.client import ExtractionUnavailable
+from app.metrics.ar import age_receivables
 from app.metrics.billing import bill_coverage
 from app.metrics.kpis import compute_kpis
 from app.resolve.attendance import Punch, build_attendance
@@ -221,6 +222,10 @@ def read_invoice_lines(conn: Connection) -> list[dict]:
     return [dict(r._mapping) for r in conn.execute(select(raw.invoice_line))]
 
 
+def read_ar_items(conn: Connection) -> list[dict]:
+    return [dict(r._mapping) for r in conn.execute(select(raw.ar_item))]
+
+
 def read_timezone(conn: Connection) -> ZoneInfo:
     """The buildings' time zone, as dispatch records it for its sites."""
     zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
@@ -243,6 +248,7 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         postings = read_postings(conn)
         ledger = read_ledger(conn)
         invoice_lines = read_invoice_lines(conn)
+        ar_items = read_ar_items(conn)
         tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
@@ -306,6 +312,9 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         departments=rows[core.department], period=period)
     rows.update(kpi_rows)
     flags.extend(kpi_flags)
+    ar_rows, ar_flags = age_receivables(ar_items, period["end_date"])
+    rows.update(ar_rows)
+    flags.extend(ar_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]

@@ -276,6 +276,23 @@ kpi_building = Table(
     Column("unbilled_coverage_dollars", Money),
 )
 
+# Open receivables at period end, each aged (output/ar_aging.csv sums them).
+ar_open_item = Table(
+    "ar_open_item", metadata,
+    Column("entity_code", Text, nullable=False),
+    Column("customer_no", Text),
+    Column("doc_type", Text, nullable=False),         # INV or CM
+    Column("doc_no", Text, nullable=False),
+    Column("doc_date", Date),
+    Column("due_date", Date),
+    Column("amount", Money, nullable=False),
+    Column("applied", Money, nullable=False),         # payments applied (negative)
+    Column("open_amount", Money, nullable=False),
+    Column("days_past_due", Integer, nullable=False),
+    Column("bucket", Text, nullable=False),
+    Column("source_ref", Text, nullable=False),
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,
