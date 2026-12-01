@@ -1,4 +1,6 @@
-# One command starts everything: `docker compose up --build`.
+# One command starts everything: `docker compose up --build`. The pipeline
+# service builds the database and writes ./output, then the API and the
+# interface start (http://localhost:3000).
 #
 # Configuration lives in .env.example (committed defaults) and .env (local,
 # never committed). This file holds no credentials. It only wires services
@@ -9,6 +11,46 @@
 # env files, so the evaluator can point us at their copies.
 #
 # Requires Docker Compose v2.24+ (optional env_file entries).
+
+# Everything the pipeline and the API share: the same image, configuration,
+# volumes and network access. Each service below adds what is its own.
+x-backend-common: &backend-common
+  build: ./backend
+  depends_on:
+    db:
+      condition: service_healthy   # don't start before Postgres is ready
+  # Local overrides from .env become container environment variables. The
+  # defaults are not loaded here: the app reads .env.example itself (mounted
+  # below), so that blank values never hide a default.
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # Settings the evaluator may export in the shell. `${VAR:-}` reads the
+    # shell first, then .env, else passes an empty string. The app ignores
+    # empty values and falls back to .env.example.
+    PAYROLL_URL: ${PAYROLL_URL:-}
+    DISPATCH_URL: ${DISPATCH_URL:-}
+    FINANCE_URL: ${FINANCE_URL:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    # Values that are different inside the container, whatever the env says:
+    DATA_DIR: /data              # where the data volume is mounted
+    OUTPUT_DIR: /output          # where the output volume is mounted
+    POSTGRES_HOST: db            # the db service's hostname on this network
+  volumes:
+    # Client files, read-only: the system can never modify its inputs.
+    # DATA_DIR here is the HOST path (shell or .env); package default ./data.
+    - ${DATA_DIR:-./data}:/data:ro
+    # Output files land in ./output on the host, where they are scored.
+    - ./output:/output
+    # Default settings, read by app/config.py (working directory is /srv).
+    - ./.env.example:/srv/.env.example:ro
+    # The decisions log, copied into ./output by the pipeline.
+    - ./docs:/srv/docs:ro
+  extra_hosts:
+    # Docker Desktop resolves host.docker.internal by itself; Linux needs
+    # this mapping to reach the client systems' ports on the host.
+    - "host.docker.internal:host-gateway"
 
 services:
   # ---------------------------------------------------------------------------
@@ -31,43 +73,23 @@ services:
       retries: 30
 
   # ---------------------------------------------------------------------------
-  # Our backend: ingestion pipeline and the HTTP API for the interface.
+  # The pipeline: runs once on `docker compose up`, from the client's files and
+  # systems to the files in ./output, then exits (app/pipeline.py).
+  # ---------------------------------------------------------------------------
+  pipeline:
+    <<: *backend-common
+    command: ["python", "-m", "app.pipeline"]
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Our backend: the HTTP API for the interface. It starts once the pipeline
+  # has finished, so the interface never shows a half-built database.
   # ---------------------------------------------------------------------------
   backend:
-    build: ./backend
+    <<: *backend-common
     depends_on:
-      db:
-        condition: service_healthy   # don't start before Postgres is ready
-    # Local overrides from .env become container environment variables. The
-    # defaults are not loaded here: the app reads .env.example itself (mounted
-    # below), so that blank values never hide a default.
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      # Settings the evaluator may export in the shell. `${VAR:-}` reads the
-      # shell first, then .env, else passes an empty string. The app ignores
-      # empty values and falls back to .env.example.
-      PAYROLL_URL: ${PAYROLL_URL:-}
-      DISPATCH_URL: ${DISPATCH_URL:-}
-      FINANCE_URL: ${FINANCE_URL:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      # Values that are different inside the container, whatever the env says:
-      DATA_DIR: /data              # where the data volume is mounted
-      OUTPUT_DIR: /output          # where the output volume is mounted
-      POSTGRES_HOST: db            # the db service's hostname on this network
-    volumes:
-      # Client files, read-only: the system can never modify its inputs.
-      # DATA_DIR here is the HOST path (shell or .env); package default ./data.
-      - ${DATA_DIR:-./data}:/data:ro
-      # Output files land in ./output on the host, where they are scored.
-      - ./output:/output
-      # Default settings, read by app/config.py (working directory is /srv).
-      - ./.env.example:/srv/.env.example:ro
-    extra_hosts:
-      # Docker Desktop resolves host.docker.internal by itself; Linux needs
-      # this mapping to reach the client systems' ports on the host.
-      - "host.docker.internal:host-gateway"
+      pipeline:
+        condition: service_completed_successfully
     ports: ["8000:8000"]
 
   # ---------------------------------------------------------------------------
