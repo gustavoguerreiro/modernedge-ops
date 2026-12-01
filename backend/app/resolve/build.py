@@ -14,6 +14,7 @@ Resolution steps run in order, each adding rows and exceptions:
   6. attendance      clock punches turned into worked shifts
   7. coverage        dispatch postings: who was out, who covered
   8. labor tie-out   the ledger's labor cost rebuilt from the records
+  9. metrics         coverage billing, KPIs by building, AR aging (app/metrics)
   (further steps are added as the layer grows)
 """
 
@@ -31,6 +32,7 @@ from sqlalchemy import Connection, Engine, select, text
 from app.raw import schema as raw
 from app.resolve import schema as core
 from app.llm.client import ExtractionUnavailable
+from app.metrics.billing import bill_coverage
 from app.resolve.attendance import Punch, build_attendance
 from app.resolve.coverage import Posting, PostingEvent, resolve_coverage
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
@@ -214,6 +216,10 @@ def read_ledger(conn: Connection) -> list[dict]:
                gl.source_file, gl.source_row))]
 
 
+def read_invoice_lines(conn: Connection) -> list[dict]:
+    return [dict(r._mapping) for r in conn.execute(select(raw.invoice_line))]
+
+
 def read_timezone(conn: Connection) -> ZoneInfo:
     """The buildings' time zone, as dispatch records it for its sites."""
     zones = collections.Counter(r.timezone for r in conn.execute(select(raw.dispatch_site.c.timezone))
@@ -235,6 +241,7 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         punches = read_punches(conn)
         postings = read_postings(conn)
         ledger = read_ledger(conn)
+        invoice_lines = read_invoice_lines(conn)
         tz = read_timezone(conn)
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
@@ -283,6 +290,14 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         rows[core.department], rates, ledger, period)
     rows.update(tieout_rows)
     flags.extend(tieout_flags)
+
+    # Metrics (app/metrics): billing of coverage, KPIs, AR aging.
+    line_building = {a["alias"]: a["building_name"]
+                     for a in rows[core.building_alias] if a["source"] == "finance"}
+    billing_rows, billing_flags = bill_coverage(rows[core.coverage], rows[core.building], employees, rates,
+                                                invoice_lines, line_building)
+    rows.update(billing_rows)
+    flags.extend(billing_flags)
 
     rows[core.period] = [period]
     rows[core.exception] = [flag.row() for flag in flags]

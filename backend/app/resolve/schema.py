@@ -236,6 +236,25 @@ labor_tieout = Table(
     Column("explanation", Text),
 )
 
+# Every filled coverage posting at a building whose agreement makes coverage
+# billable: what it may bill and the invoice line that billed it, if any.
+coverage_billing = Table(
+    "coverage_billing", metadata,
+    Column("posting_id", Text, primary_key=True),
+    Column("building_name", Text, nullable=False),
+    Column("shift_date", Date, nullable=False),
+    Column("shift", Text, nullable=False),
+    Column("covering_employee_id", Text),
+    Column("fill_type", Text),
+    Column("base_rate", Money),
+    Column("billable_amount", Money),                 # 8h x rate x OT x (1+burden) x (1+markup)
+    Column("billed", Boolean, nullable=False),
+    Column("invoice_no", Text),
+    Column("invoice_line_no", Integer),
+    Column("billed_amount", Money),
+    Column("match_method", Text),                     # REFERENCE, DATE_SHIFT, ..._NAME, ..._AMOUNT
+)
+
 # Everything that could not be resolved or was flagged (output/exceptions.csv).
 exception = Table(
     "exception", metadata,
