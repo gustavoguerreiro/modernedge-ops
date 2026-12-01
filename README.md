@@ -29,7 +29,7 @@ most of it reading the client systems' APIs.
 
 | Where | What |
 |---|---|
-| `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`, `exceptions.csv`, `decisions_log.md` |
+| `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`, `backup_notes/<posting_id>.txt`, `exceptions.csv`, `decisions_log.md` |
 | http://localhost:3000 | The interface |
 | http://localhost:8000/docs | The API, with interactive documentation |
 | `localhost:5432` | Postgres (database, user and password `modernedge`) |
@@ -79,7 +79,7 @@ before it.
 | Raw | `raw` | Every source as it arrived, with `source_file` and `source_row` on each row | Built |
 | Resolved | `core` | One record per employee, building, department and client; attendance, coverage, labor tie-out; exceptions | Built (call-outs added in Part B) |
 | Payroll | `payroll` | Audit log of every payroll request, the latest run's outcomes, reviewers' decisions. Never dropped | Built |
-| Outputs | files in `./output` | `exceptions.csv`, `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`; backup notes to come | In progress |
+| Outputs | files in `./output` | `exceptions.csv`, `kpis_by_building.csv`, `ar_aging.csv`, `payroll_submissions.csv`, `backup_notes/` | Built |
 
 ### Raw layer
 
@@ -204,6 +204,7 @@ source file and row.
 | Piece | Code |
 |---|---|
 | Coverage billing and unbilled coverage | `metrics/billing.py` |
+| Coverage backup notes (B7) | `metrics/backup_notes.py` |
 | KPIs by building | `metrics/kpis.py` |
 | AR aging | `metrics/ar.py` |
 | API: `/api/kpis`, `/api/kpis/{building}/sources`, `/api/ar` | `views/kpi_routes.py` |
@@ -259,6 +260,24 @@ written and the reason it was held. A reviewer writes it with a code or
 dismisses it, and must say why; the decision is kept and applied by every
 later run (D-047). Dry run: `PAYROLL_DRY_RUN=true docker compose up`.
 
+### Coverage backup notes (B7)
+
+Every billable coverage shift (a filled posting at a building whose agreement
+makes coverage billable, `core.coverage_billing`) gets one note, billed or
+not, in the template its client's Exhibit C requires (D-012):
+
+| Template | Client | Says |
+|---|---|---|
+| A, full detail | Meridian Realty Partners | The replacement's name, the scheduled shift, and the time on site from their first clock-in and last clock-out |
+| B, no names | Corlett Asset Management | That a replacement was provided |
+
+The amount is the billable amount of the KPI definitions (`metrics/billing.py`).
+The position covered is the absent employee's job class; their name and the
+reason they were out are never passed to the template. A value that cannot be
+found is written `Not recorded` and the shift is listed in `exceptions.csv`
+(D-048). The notes are built with the resolved layer (`core.backup_note`) and
+written to `output/backup_notes/<posting_id>.txt`.
+
 ### Outputs
 
 ```bash
@@ -271,6 +290,7 @@ docker compose exec backend python -m app.outputs.write
 | `output/kpis_by_building.csv` | `core.kpi_building`, one row per building in the agreement's spelling |
 | `output/ar_aging.csv` | `core.ar_open_item`, summed by bucket |
 | `output/payroll_submissions.csv` | `payroll.submission`: one row per decided absence, written or held, with payroll's final status |
+| `output/backup_notes/<posting_id>.txt` | `core.backup_note`: one note per billable coverage shift. The folder is rebuilt whole on every run |
 
 ## Tests
 
@@ -306,6 +326,7 @@ what was sent and how often.
 | `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, explained and unexplained differences |
 | `tests/test_building_view.py` | Posts in force, out and why, covering, unscheduled badges, live status, weekends |
 | `tests/test_billing.py` | Billable amount, line parsing, matching by reference, name and amount, mismatched amounts |
+| `tests/test_backup_notes.py` | Both templates line for line, scheduled hours, the absent employee never named, `Not recorded` and its exception, unsafe posting ids |
 | `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
 | `tests/test_ar.py` | Buckets, partial payments, credit memos, documents after the as-of date, unplaced payments |
 | `tests/test_callouts.py` | Received time, dates after midnight and by weekday, shared names, every Article 14 code, sick balance in date order, duplicates, holds |

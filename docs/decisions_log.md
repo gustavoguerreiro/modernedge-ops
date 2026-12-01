@@ -647,3 +647,33 @@ person.
 **Why:** The queue is for what the rules cannot decide. Reusing the writer
 keeps the same checks, retries and audit for a reviewer's write as for any
 other.
+
+## Coverage backup notes (Part B7)
+
+### D-048 What a backup note says when a value is missing
+
+**Ambiguity:** The templates say what to do when a clock-in or clock-out is
+missing for a Template A note: write `Not recorded` and add the shift to the
+exceptions. They say nothing about any other missing value (the absent
+employee's job class, the covering employee, the amount).
+**Decision:** Every billable coverage shift gets a note. Any value that cannot
+be found is written `Not recorded`, and the shift is listed in
+`exceptions.csv` with what is missing. A missing punch is flagged at 0.9 (the
+case the templates foresee); any other gap at 0.3, because the note cannot
+back the invoice line until a person fills it in. A posting id that is not a
+plain file name gets no note and is flagged.
+**Why:** Skipping the note would hide the shift; a blank would look like a
+mistake. On the October data, one note has a missing clock-out (P-1013-020,
+Meridian Plaza).
+
+### D-049 How a backup note writes times and the position covered
+
+**Decision:** Times are written on the 24-hour clock, as the KPI definitions
+write the shifts: the night shift is "16:00 to 00:00", and a clock-out after
+midnight is written as its time ("00:05"), since the date of service already
+says which night it was. The position covered is the absent employee's job
+class from HR, not the coverer's: the post is what was covered. Template B
+writes the shift name only, as the template does.
+**Why:** The template asks for the job class of the absent employee. Their
+name and the reason they were out are never given to the template code, so no
+note can name them.
