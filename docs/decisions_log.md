@@ -31,6 +31,18 @@ for the assessment, so committing them as clearly labelled defaults keeps
 `docker compose up` working while the code itself holds no secrets. At a real
 client they would live in a secret store and `.env.example` would hold blanks.
 
+### D-034 One run, then serve
+
+**Decision:** `docker compose up` starts a `pipeline` service that runs raw
+load, core build and outputs once and exits. The API waits for it to finish
+successfully (`service_completed_successfully`), and the interface waits for
+the API. A failed step exits non-zero, so the API never starts on a
+half-built database and the failure is visible in `docker compose ps`.
+**Why:** The evaluation runs the system once from a clean start against an
+unseen dataset. Running the pipeline as its own service keeps that run
+separate from the long-lived API, and the same image serves both, so they
+always run the same code.
+
 ## Client system behaviour
 
 Found by probing the client systems before writing their clients. The API

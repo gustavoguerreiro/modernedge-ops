@@ -20,9 +20,28 @@ export ANTHROPIC_API_KEY=...   # or put it in a .env file
 docker compose up --build
 ```
 
-Outputs are written to `./output`. The interface is at
-http://localhost:3000 and the API at http://localhost:8000/docs. Requires
-Docker Compose v2.24 or later.
+`docker compose up` first runs the **pipeline** service once
+(`backend/app/pipeline.py`): it loads every source, builds the resolved data
+and writes the output files into `./output`, then exits. The API and the
+interface start only after it succeeds. A fresh run takes about 75 seconds,
+most of it reading the client systems' APIs.
+
+| Where | What |
+|---|---|
+| `./output` | `kpis_by_building.csv`, `ar_aging.csv`, `exceptions.csv`, `decisions_log.md` |
+| http://localhost:3000 | The interface |
+| http://localhost:8000/docs | The API, with interactive documentation |
+| `localhost:5432` | Postgres (database, user and password `modernedge`) |
+
+To run one step again while working on it:
+
+```bash
+docker compose run --rm pipeline python -m app.raw.load        # sources -> raw
+docker compose run --rm pipeline python -m app.resolve.build   # raw -> core
+docker compose run --rm pipeline python -m app.outputs.write   # core -> ./output
+```
+
+Requires Docker Compose v2.24 or later.
 
 ## Configuration
 
