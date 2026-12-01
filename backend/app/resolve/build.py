@@ -13,8 +13,9 @@ Resolution steps run in order, each adding rows and exceptions:
   5. employees       one record per person, aliases, assignments over time
   6. attendance      clock punches turned into worked shifts
   7. coverage        dispatch postings: who was out, who covered
-  8. labor tie-out   the ledger's labor cost rebuilt from the records
-  9. call-outs       messages read by Claude, coded by Article 14 (app/callouts)
+  8. call-outs       messages read by Claude, coded by Article 14 (app/callouts)
+  9. labor tie-out   the ledger's labor cost rebuilt from the records, paid
+                     leave included (so after the call-outs)
  10. metrics         coverage billing, backup notes, KPIs by building, AR aging
                      (app/metrics)
   (further steps are added as the layer grows)
@@ -44,7 +45,7 @@ from app.resolve.attendance import Punch, build_attendance
 from app.resolve.coverage import Posting, PostingEvent, resolve_coverage
 from app.resolve.employees import BudgetLine, EmployeeSources, HrRecord, SystemPerson, resolve_employees
 from app.resolve.exceptions import Flags
-from app.resolve.labor import Rates, tie_out_labor
+from app.resolve.labor import Rates, paid_leave_days, tie_out_labor
 from app.resolve.paf import PafDocument, department_evidence, read_pafs
 from app.resolve.places import Customer, FinanceSite, PlaceSources, Site, resolve_places
 from app.resolve.terms import resolve_terms
@@ -291,6 +292,8 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
         ar_items = read_ar_items(conn)
         callout_messages = read_callout_messages(conn)
         tz = read_timezone(conn)
+        # Which payroll codes are paid, as payroll itself lists them.
+        paid_codes = {r.code for r in conn.execute(select(raw.payroll_code)) if r.paid}
 
     rows, flags = resolve_terms(documents, entities, period["end_date"])
 
@@ -332,13 +335,6 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
     rows.update(coverage_rows)
     flags.extend(coverage_flags)
 
-    rates = Rates(rows[core.wage_rate], rows[core.labor_burden])
-    tieout_rows, tieout_flags = tie_out_labor(
-        rows[core.attendance], rows[core.coverage], employees, rows[core.employee_assignment],
-        rows[core.department], rates, ledger, period)
-    rows.update(tieout_rows)
-    flags.extend(tieout_flags)
-
     # Call-outs (app/callouts): read by Claude, then coded by rule.
     readings, reading_flags = extract_callouts([m for m, _ in callout_messages], extractor)
     flags.extend(reading_flags)
@@ -350,6 +346,15 @@ def build(engine: Engine, extractor=None) -> tuple[dict, Flags]:
                                          period)
     rows.update(callout_rows)
     flags.extend(callout_flags)
+
+    # Labor tie-out, with paid leave from the coded call-outs and vacations.
+    rates = Rates(rows[core.wage_rate], rows[core.labor_burden])
+    leave_days = paid_leave_days(rows[core.absence], rows[core.coverage], paid_codes)
+    tieout_rows, tieout_flags = tie_out_labor(
+        rows[core.attendance], rows[core.coverage], employees, rows[core.employee_assignment],
+        rows[core.department], rates, ledger, period, leave_days)
+    rows.update(tieout_rows)
+    flags.extend(tieout_flags)
 
     # Metrics (app/metrics): billing of coverage, its backup notes, KPIs, AR aging.
     line_building = {a["alias"]: a["building_name"]

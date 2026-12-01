@@ -224,7 +224,7 @@ coverage = Table(
 
 # Labor tie-out: the ledger's labor cost next to the cost rebuilt from the
 # records, by department, week and account. rebuilt_amount is null for an
-# account not yet rebuilt (paid leave and its burden come with the call-outs).
+# account the rebuild does not know (flagged).
 labor_tieout = Table(
     "labor_tieout", metadata,
     Column("department_code", Text),
