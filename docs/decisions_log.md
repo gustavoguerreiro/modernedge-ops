@@ -386,6 +386,7 @@ and burden accounts with the ledger amount and no rebuilt figure, rather than
 a figure that would not be exact.
 **Why:** A partial rebuild that "nearly ties" would hide real differences.
 Part B feeds its decisions back here (brief, item 8).
+**Update:** Done in Part B; see D-050 and D-051.
 
 ## Building view
 
@@ -677,3 +678,45 @@ writes the shift name only, as the template does.
 **Why:** The template asks for the job class of the absent employee. Their
 name and the reason they were out are never given to the template code, so no
 note can name them.
+
+## Part B fed back into Part A (B8)
+
+### D-050 What paid leave is
+
+**Finding:** The ledger's paid leave account holds two kinds of day. Most are
+call-outs coded with a paid payroll code (sick paid, clinic day, bereavement,
+jury duty). Ten days in one department are a vacation: dispatch opened a
+posting for each day an employee was on vacation, and the ledger pays each at
+8 hours of the employee's base rate.
+**Decision:** Paid leave is rebuilt as 8 hours × base rate for every day paid
+but not worked: an absence decided in Part B5 whose code payroll lists as
+paid, or a day dispatch posted as a vacation (unless the posting was
+cancelled). A call-out and a vacation on the same day count once. The day is
+charged to the employee's department that day. Which codes are paid comes
+from payroll itself (`/v1/codes`), not from a list in the code.
+**Why:** It is the reading that ties to the ledger to the cent, and it uses
+only the records: the coded absences and the dispatch postings.
+
+### D-051 Burden, and a held absence the ledger already pays
+
+**Decision:** Burden (payroll taxes and union benefits) is the employee's
+burden rate on straight time, overtime premium and paid leave, summed per
+department and week and rounded once. An absence held for review is not
+rebuilt as paid leave. If the ledger pays it, the difference is explained as
+"Ledger pays an absence held for review" and flagged, so the reviewer knows.
+**Why:** Rounding once per cell is what ties to the cent. On the October data
+the ledger pays Besnik Rexhepi's sick day of 2026-10-19 (SKP, $252.00 plus
+$80.64 burden), which the rules held because the time the call-out was
+received is not recorded (D-040). Paying it is consistent with SKP, the code
+the rules would give with the time the employee stated.
+
+### D-052 "Why" in the building view comes from the call-outs
+
+**Decision:** For an assigned employee with no punches, the building view
+gives their absence as decided in Part B5: the reason, the notice, and the
+payroll code or why it is held for review, with the message's reference. The
+dispatch posting that replaced them is added after it. An absence whose shift
+is unknown still explains that day. Someone with a call-out on record who
+punched in anyway is shown as worked, with the call-out noted.
+**Why:** The view is for operations, so it states the reason; the backup
+notes, which go to clients, never do (D-049).

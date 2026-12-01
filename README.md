@@ -157,10 +157,12 @@ and set next to the general ledger in `core.labor_tieout` (D-026):
 |---|---|
 | Straight time | 8 × base rate for every shift worked by someone employed that day |
 | Overtime premium | 8 × base rate × 0.5 for every overtime coverage shift |
-| Paid leave, burden | Ledger amount only, until the call-out step decides paid sick days (D-028) |
+| Paid leave | 8 × base rate for every day paid but not worked: a call-out coded with a paid payroll code (Part B5), or a vacation day from dispatch (D-050) |
+| Burden | The employee's burden rate on all three, rounded once per department and week (D-051) |
 
-Straight time and overtime tie to the cent. The only difference is explained:
-the ledger still charges a transferred employee to her old department (D-027).
+All four accounts tie to the cent. Every difference is explained: the ledger
+still charges a transferred employee to the old department (D-027), and it
+already pays as paid leave one absence the rules held for review (D-051).
 
 ### Model calls
 
@@ -176,8 +178,13 @@ the forms are flagged as unread and the roster is used as it stands.
 For each building and shift: who is assigned, who punched in and out, who is
 out and why, who is covering, against the contracted posts (D-029). Pick a
 moment ("Live at") to see who is on site at that time. Each person shows the
-record behind them: the punch's file and row, the dispatch posting, and the
-personnel form when their assignment comes from one.
+record behind them: the punch's file and row, the dispatch posting, the
+call-out message, and the personnel form when their assignment comes from one.
+
+"Why" someone is out comes from their call-out as decided in Part B: the
+reason, the notice, and the payroll code or why it is held for review (D-052).
+On the October data, all 62 absences are explained: 52 by a call-out, 10 by a
+vacation posting.
 
 | Piece | Code |
 |---|---|
@@ -323,8 +330,8 @@ what was sent and how often.
 | `tests/test_employees.py` | Links by ID and name, unsigned and future forms, transfers and terminations, payroll status, budget |
 | `tests/test_attendance.py` | Both clock layouts, after-midnight and back-to-back shifts, missing punches, punches after termination |
 | `tests/test_coverage.py` | Replaying posting history, absent employee by building, coverage confirmed by the clock |
-| `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, explained and unexplained differences |
-| `tests/test_building_view.py` | Posts in force, out and why, covering, unscheduled badges, live status, weekends |
+| `tests/test_labor.py` | Rates in force, overtime premium where worked, terminated employees, paid leave from call-outs and vacations, burden on every wage, explained and unexplained differences |
+| `tests/test_building_view.py` | Posts in force, out and why (with the call-out's code or hold), covering, unscheduled badges, live status, weekends |
 | `tests/test_billing.py` | Billable amount, line parsing, matching by reference, name and amount, mismatched amounts |
 | `tests/test_backup_notes.py` | Both templates line for line, scheduled hours, the absent employee never named, `Not recorded` and its exception, unsafe posting ids |
 | `tests/test_kpis.py` | Headcount, scheduled shifts across a transfer, fill rate, overtime, revenue, margin, unbilled, call-outs |
