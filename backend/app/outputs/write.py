@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import logging
 import os
+import shutil
 from pathlib import Path
 
 from sqlalchemy import Engine, select
@@ -58,6 +59,11 @@ def ar_aging(engine: Engine) -> list[dict]:
     return [{"bucket": t["bucket"], "open_amount": _cell(t["open_amount"])} for t in aging_totals(items)]
 
 
+# The decisions log is written by people, in docs/, and copied out with the
+# other outputs. Compose mounts docs/ at /srv/docs (the working directory).
+DECISIONS_LOG = Path("docs/decisions_log.md")
+
+
 def write_outputs(engine: Engine, output_dir: Path) -> None:
     files = [("exceptions.csv", EXCEPTION_COLUMNS, exceptions(engine)),
              ("kpis_by_building.csv", KPI_COLUMNS, kpis(engine)),
@@ -65,6 +71,11 @@ def write_outputs(engine: Engine, output_dir: Path) -> None:
     for name, columns, rows in files:
         write_csv(output_dir / name, columns, rows)
         logger.info("wrote %s (%d rows)", output_dir / name, len(rows))
+    if DECISIONS_LOG.exists():
+        shutil.copyfile(DECISIONS_LOG, output_dir / "decisions_log.md")
+        logger.info("wrote %s", output_dir / "decisions_log.md")
+    else:
+        logger.warning("%s not found; decisions_log.md not written", DECISIONS_LOG)
 
 
 def main() -> None:
