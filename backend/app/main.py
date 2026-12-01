@@ -8,10 +8,12 @@ configuration is incomplete, instead of failing later mid-run.
 from fastapi import FastAPI
 
 from app.config import settings
+from app.views.kpi_routes import router as kpi_router
 from app.views.routes import router as views_router
 
 app = FastAPI(title="ModernEdge Operations Platform")
 app.include_router(views_router)
+app.include_router(kpi_router)
 
 
 @app.get("/api/health")
