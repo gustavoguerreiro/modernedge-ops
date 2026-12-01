@@ -137,3 +137,122 @@ export const kpiApi = {
     ),
   ar: (bucket: string) => get<SourceRecord[]>(`/api/ar?bucket=${bucket}`),
 };
+
+// --- Review queue and payroll audit (B6) --------------------------------------
+
+export interface PayrollCode {
+  code: string;
+  description: string | null;
+  paid: boolean | null;
+}
+
+// The call-out message as written, and where it is in the source.
+export interface CalloutMessage {
+  text: string;
+  sender: string | null;
+  at: string;
+  channel: string | null;
+  vm_received: string | null;
+  ref: string;
+}
+
+export interface Review {
+  action: "WRITE" | "DISMISS";
+  code: string | null;
+  note: string;
+  reviewed_at: string;
+}
+
+export interface PayrollIssue {
+  issue: string;
+  action_taken: string;
+  confidence: number;
+}
+
+// open: waits for a reviewer; written / dismissed: a reviewer decided;
+// issue: written by the rules, but payroll flagged something.
+export type ReviewState = "open" | "written" | "dismissed" | "issue";
+
+export interface ReviewItem {
+  source: string;
+  source_ref: string;
+  employee_id: number | null; // payroll's ID
+  date: string | null;
+  code: string | null; // the code the rules would give
+  decision: "written" | "held_for_review";
+  submission_id: string | null;
+  final_status: string | null;
+  reason: string | null; // why it is held, or why this code
+  issues: PayrollIssue[];
+  hr_employee_id: string | null;
+  full_name: string | null;
+  building_name: string | null;
+  shift: string | null;
+  absence_reason: string | null;
+  reason_detail: string | null;
+  received_at: string | null;
+  received_basis: string | null;
+  notice_hours: number | null;
+  confidence: number | null;
+  employee_match: string | null;
+  state: ReviewState;
+  review: Review | null;
+  message: CalloutMessage | null;
+}
+
+export interface ReviewQueueData {
+  dry_run: boolean;
+  codes: PayrollCode[];
+  items: ReviewItem[];
+}
+
+export interface AuditRow {
+  id: number;
+  run_id: string;
+  at: string;
+  dry_run: boolean;
+  action: string;
+  source: string | null;
+  source_ref: string | null;
+  employee_id: number | null;
+  date: string | null;
+  code: string | null;
+  submission_id: string | null;
+  detail: string | null;
+}
+
+export interface ReviewDecision {
+  source: string;
+  source_ref: string;
+  action: "WRITE" | "DISMISS";
+  code: string | null;
+  note: string;
+}
+
+export interface DecisionResult {
+  decision: string;
+  submission_id: string | null;
+  final_status: string | null;
+  reason: string;
+  dry_run: boolean;
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    const message = typeof detail.detail === "string" ? detail.detail : `${response.status} ${response.statusText}`;
+    throw new Error(message);
+  }
+  return response.json() as Promise<T>;
+}
+
+export const reviewApi = {
+  queue: () => get<ReviewQueueData>("/api/review"),
+  decide: (decision: ReviewDecision) => post<DecisionResult>("/api/review", decision),
+  audit: (limit = 100) => get<AuditRow[]>(`/api/payroll/audit?limit=${limit}`),
+};

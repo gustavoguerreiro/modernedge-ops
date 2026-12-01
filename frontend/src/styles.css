@@ -44,7 +44,7 @@ body {
   color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 
 .topbar {
   display: flex; align-items: center; gap: 24px;
@@ -106,6 +106,26 @@ th { font-size: 12px; color: var(--muted); font-weight: 500; }
 .stat.clickable:hover { border-color: var(--accent); }
 
 .muted { color: var(--muted); }
+.chip.ok { color: var(--ok); background: var(--ok-bg); }
+.chip.muted { background: var(--bg); }
+
+/* Review queue */
+.review-list { display: flex; flex-direction: column; gap: 12px; }
+.review-card { margin-top: 0; }
+.review-card p { margin: 8px 0; }
+.review-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+.quote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--border); background: var(--bg); border-radius: 4px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); }
+.review-form { margin: 12px 0 0; }
+.review-form .grow { flex: 1; min-width: 220px; }
+.review-form select, .review-form input {
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+}
+.review-form button {
+  padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer;
+}
+.review-form button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.review-form button:disabled { opacity: 0.5; cursor: default; }
 .small { font-size: 12px; }
 .error { color: var(--bad); }
 
